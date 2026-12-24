@@ -458,6 +458,21 @@ final class InstantTest extends TestCase
         self::assertSame('2026-02-18T00:30:00+00:00', $shifted->toIso8601());
     }
 
+    public function testPlusWhenMomentIsLatestSupportedThenReadsBack(): void
+    {
+        /** @Given an Instant one second before the latest supported second */
+        $instant = Instant::fromString(value: '9999-12-31T23:59:58.999999+00:00');
+
+        /** @When adding one second */
+        $shifted = $instant->plus(duration: Duration::fromSeconds(seconds: 1));
+
+        /** @Then the latest supported moment is reached and reads back with its microseconds */
+        self::assertSame(
+            '9999-12-31T23:59:59.999999+00:00',
+            $shifted->toIso8601(precision: Precision::Microseconds)
+        );
+    }
+
     public function testEqualsWhenSameMomentInAnotherOffsetThenIsTrue(): void
     {
         /** @Given two Instants for the same moment written in different offsets */
@@ -491,6 +506,19 @@ final class InstantTest extends TestCase
 
         /** @When trying to create an Instant from the invalid string */
         Instant::fromString(value: $value);
+    }
+
+    #[DataProvider('boundaryStringsDataProvider')]
+    public function testFromStringWhenMomentIsAtBoundaryThenReadsBack(string $value, string $expectedIso8601): void
+    {
+        /** @Given an Instant created from a string at the boundary of the supported range */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When formatting as ISO 8601 with microseconds */
+        $iso = $instant->toIso8601(precision: Precision::Microseconds);
+
+        /** @Then the output should denote the same moment in UTC */
+        self::assertSame($expectedIso8601, $iso);
     }
 
     public function testToIso8601WhenNoPrecisionThenDefaultsToSeconds(): void
@@ -538,6 +566,18 @@ final class InstantTest extends TestCase
         self::assertSame('UTC', $instant->toDateTimeImmutable()->getTimezone()->getName());
     }
 
+    public function testMinusWhenMomentIsEarliestTimestampThenReadsBack(): void
+    {
+        /** @Given an Instant one second before the epoch */
+        $instant = Instant::fromUnixSeconds(seconds: -1);
+
+        /** @When subtracting the longest Duration */
+        $shifted = $instant->minus(duration: Duration::fromSeconds(seconds: PHP_INT_MAX));
+
+        /** @Then the earliest timestamp an integer holds is reached and reads back */
+        self::assertSame(PHP_INT_MIN, $shifted->toUnixSeconds());
+    }
+
     public function testPlusWhenLargeDurationThenShiftsForwardCorrectly(): void
     {
         /** @Given an Instant at a known time */
@@ -548,6 +588,44 @@ final class InstantTest extends TestCase
 
         /** @Then the result should be exactly one day later */
         self::assertSame('2026-02-18T10:00:00+00:00', $shifted->toIso8601());
+    }
+
+    #[DataProvider('unreachableDurationsDataProvider')]
+    public function testPlusWhenMomentIsAfterYear9999ThenInvalidInstant(string $value, int $seconds): void
+    {
+        /** @Given an Instant */
+        $instant = Instant::fromString(value: $value);
+
+        /** @And a Duration reaching past the year 9999 */
+        $duration = Duration::fromSeconds(seconds: $seconds);
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When adding the duration */
+        $instant->plus(duration: $duration);
+    }
+
+    #[DataProvider('wallClocksDataProvider')]
+    public function testToTimeOfDayWhenZoneProvidedThenReturnsWallClock(
+        string $value,
+        string $identifier,
+        string $expectedTimeOfDay
+    ): void {
+        /** @Given an Instant created from the string */
+        $instant = Instant::fromString(value: $value);
+
+        /** @And the timezone the wall clock is read in */
+        $zone = Timezone::from(identifier: $identifier);
+
+        /** @When projecting the instant into a time of day */
+        $timeOfDay = $instant->toTimeOfDay(zone: $zone);
+
+        /** @Then the time of day is the one the wall clock of that timezone shows */
+        self::assertSame($expectedTimeOfDay, $timeOfDay->toString());
     }
 
     public function testPlusWhenDurationProvidedThenPreservesUtcTimezone(): void
@@ -674,6 +752,20 @@ final class InstantTest extends TestCase
         self::assertSame('2026-02-17T00:00:00+00:00', $instant->toIso8601());
     }
 
+    #[DataProvider('boundaryUnixSecondsDataProvider')]
+    public function testFromUnixSecondsWhenMomentIsAtBoundaryThenReadsBack(int $seconds, string $expectedIso8601): void
+    {
+        /** @Given an Instant created from a Unix timestamp at the boundary of the supported range */
+        $instant = Instant::fromUnixSeconds(seconds: $seconds);
+
+        /** @When formatting as ISO 8601 */
+        $iso = $instant->toIso8601();
+
+        /** @Then the output should denote that moment and the timestamp should round-trip */
+        self::assertSame($expectedIso8601, $iso);
+        self::assertSame($seconds, $instant->toUnixSeconds());
+    }
+
     public function testPlusMonthsWhenMicrosecondsPresentThenPreservesThem(): void
     {
         /** @Given an Instant carrying microsecond precision */
@@ -699,6 +791,20 @@ final class InstantTest extends TestCase
         self::assertTrue($instant->isAfter(other: $earlier));
     }
 
+    #[DataProvider('unreachableStringsDataProvider')]
+    public function testFromStringWhenMomentIsAfterYear9999ThenInvalidInstant(string $value): void
+    {
+        /** @Given a well-formed string whose moment in UTC falls after the year 9999 */
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When creating an Instant from the string */
+        Instant::fromString(value: $value);
+    }
+
     public function testFromUnixSecondsWhenNegativeThenReturnsDateBeforeEpoch(): void
     {
         /** @When creating an Instant from a negative Unix timestamp representing a date before the epoch */
@@ -722,6 +828,34 @@ final class InstantTest extends TestCase
 
         /** @When adding the maximum integer number of years re-anchored in UTC */
         $instant->plusYears(years: PHP_INT_MAX);
+    }
+
+    public function testMinusMonthsWhenMomentPrecedesYearOneInUtcThenReadsBack(): void
+    {
+        /** @Given an Instant whose local date in Tokyo is February 1 of the year 0001 */
+        $instant = Instant::fromString(value: '0001-01-31T20:00:00+00:00');
+
+        /** @And the Tokyo timezone */
+        $tokyo = Timezone::from(identifier: 'Asia/Tokyo');
+
+        /** @When subtracting one month lands on the local January 1 of the year 0001 */
+        $shifted = $instant->minusMonths(months: 1, zone: $tokyo);
+
+        /** @Then the moment in the last day of the year 0000 in UTC reads back */
+        self::assertSame('0000-12-31T20:00:00+00:00', $shifted->toIso8601());
+    }
+
+    public function testMinusWhenDurationSpansMillenniaThenUnixSecondsAreExact(): void
+    {
+        /** @Given an Instant at the epoch with microseconds */
+        $instant = Instant::fromString(value: '1970-01-01T00:00:00.123456+00:00');
+
+        /** @When subtracting a Duration of millions of years */
+        $shifted = $instant->minus(duration: Duration::fromSeconds(seconds: 99999999999999));
+
+        /** @Then the shift is exact and the microseconds are preserved */
+        self::assertSame(-99999999999999, $shifted->toUnixSeconds());
+        self::assertSame('123456', $shifted->toDateTimeImmutable()->format('u'));
     }
 
     public function testToIso8601WhenFromValidStringThenHasNoFractionalSeconds(): void
@@ -796,6 +930,18 @@ final class InstantTest extends TestCase
         self::assertSame($instant->toUnixSeconds(), $shifted->toUnixSeconds());
     }
 
+    public function testPlusWhenOriginIsEarliestTimestampThenUnixSecondsAreExact(): void
+    {
+        /** @Given an Instant at the earliest timestamp an integer holds */
+        $instant = Instant::fromUnixSeconds(seconds: PHP_INT_MIN);
+
+        /** @When adding the longest Duration */
+        $shifted = $instant->plus(duration: Duration::fromSeconds(seconds: PHP_INT_MAX));
+
+        /** @Then the shift is exact */
+        self::assertSame(-1, $shifted->toUnixSeconds());
+    }
+
     public function testComparisonsWhenSameMomentFromDifferentOriginsThenAllAgree(): void
     {
         /** @Given an Instant from a string with offset */
@@ -828,6 +974,38 @@ final class InstantTest extends TestCase
         /** @Then the duration should be 1800 seconds regardless of direction */
         self::assertSame(1800, $duration->toSeconds());
         self::assertSame(1800, $later->durationUntil(other: $earlier)->toSeconds());
+    }
+
+    #[DataProvider('unreachableUnixSecondsDataProvider')]
+    public function testFromUnixSecondsWhenMomentIsAfterYear9999ThenInvalidInstant(int $seconds): void
+    {
+        /** @Given a Unix timestamp that falls after the year 9999 */
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When creating an Instant from the timestamp */
+        Instant::fromUnixSeconds(seconds: $seconds);
+    }
+
+    public function testMinusWhenMomentPrecedesEarliestTimestampThenInvalidInstant(): void
+    {
+        /** @Given an Instant two seconds before the epoch */
+        $instant = Instant::fromUnixSeconds(seconds: -2);
+
+        /** @And the longest Duration */
+        $duration = Duration::fromSeconds(seconds: PHP_INT_MAX);
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When subtracting the duration */
+        $instant->minus(duration: $duration);
     }
 
     public function testPlusMonthsWhenResultExceedsMaximumYearThenInvalidLocalDate(): void
@@ -1040,6 +1218,24 @@ final class InstantTest extends TestCase
         self::assertSame('272097', $dateTime->format('u'));
     }
 
+    public function testPlusYearsWhenLocalDateFitsButMomentIsAfterYear9999ThenInvalidInstant(): void
+    {
+        /** @Given an Instant whose local time in New York is late on December 31 */
+        $instant = Instant::fromString(value: '9999-01-01T03:00:00+00:00');
+
+        /** @And the New York timezone */
+        $newYork = Timezone::from(identifier: 'America/New_York');
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When adding one year lands on the local December 31 of 9999, which is already 10000 in UTC */
+        $instant->plusYears(years: 1, zone: $newYork);
+    }
+
     public function testToIso8601WhenUnixSecondsWithMillisecondsPrecisionThenThreeZeroDigits(): void
     {
         /** @Given an Instant created from Unix seconds (no sub-second precision) */
@@ -1062,6 +1258,24 @@ final class InstantTest extends TestCase
 
         /** @Then the microseconds should be preserved */
         self::assertSame('106011', $dateTime->format('u'));
+    }
+
+    public function testPlusMonthsWhenLocalDateFitsButMomentIsAfterYear9999ThenInvalidInstant(): void
+    {
+        /** @Given an Instant whose local time in New York is late on October 31 */
+        $instant = Instant::fromString(value: '9999-11-01T03:00:00+00:00');
+
+        /** @And the New York timezone */
+        $newYork = Timezone::from(identifier: 'America/New_York');
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage(
+            'The moment is outside the supported range, from the earliest Unix timestamp to the year 9999.'
+        );
+
+        /** @When adding two months lands on the local December 31 of 9999, which is already 10000 in UTC */
+        $instant->plusMonths(months: 2, zone: $newYork);
     }
 
     public function testFromStringWhenDatabaseFormatWithoutMicrosecondsThenMicrosecondsAreZero(): void
@@ -1168,6 +1382,67 @@ final class InstantTest extends TestCase
                 'value'           => '2026-02-17T10:30:00.123456+00:00',
                 'precision'       => Precision::Seconds,
                 'expectedIso8601' => '2026-02-17T10:30:00+00:00'
+            ]
+        ];
+    }
+
+    public static function wallClocksDataProvider(): array
+    {
+        return [
+            'UTC'                                           => [
+                'value'             => '2026-02-17T14:30:00+00:00',
+                'identifier'        => 'UTC',
+                'expectedTimeOfDay' => '14:30'
+            ],
+            'Half-hour offset'                              => [
+                'value'             => '2026-02-17T10:15:00+00:00',
+                'identifier'        => 'Asia/Kolkata',
+                'expectedTimeOfDay' => '15:45'
+            ],
+            'Seconds are discarded'                         => [
+                'value'             => '2026-02-17T10:15:59.999999+00:00',
+                'identifier'        => 'UTC',
+                'expectedTimeOfDay' => '10:15'
+            ],
+            'Zone already on the next day'                  => [
+                'value'             => '2026-02-17T20:30:00+00:00',
+                'identifier'        => 'Asia/Tokyo',
+                'expectedTimeOfDay' => '05:30'
+            ],
+            'Zone still on the previous day'                => [
+                'value'             => '2026-02-17T01:30:00+00:00',
+                'identifier'        => 'America/Sao_Paulo',
+                'expectedTimeOfDay' => '22:30'
+            ],
+            'Last minute before the spring-forward gap'     => [
+                'value'             => '2026-03-08T06:59:00+00:00',
+                'identifier'        => 'America/New_York',
+                'expectedTimeOfDay' => '01:59'
+            ],
+            'First minute after the spring-forward gap'     => [
+                'value'             => '2026-03-08T07:00:00+00:00',
+                'identifier'        => 'America/New_York',
+                'expectedTimeOfDay' => '03:00'
+            ],
+            'First occurrence of the repeated hour'         => [
+                'value'             => '2026-11-01T05:30:00+00:00',
+                'identifier'        => 'America/New_York',
+                'expectedTimeOfDay' => '01:30'
+            ],
+            'Second occurrence of the repeated hour'        => [
+                'value'             => '2026-11-01T06:30:00+00:00',
+                'identifier'        => 'America/New_York',
+                'expectedTimeOfDay' => '01:30'
+            ],
+            'First hour after the repeated one'             => [
+                'value'             => '2026-11-01T07:00:00+00:00',
+                'identifier'        => 'America/New_York',
+                'expectedTimeOfDay' => '02:00'
+            ],
+            'Zone already on the first day after the range' => [
+                'value'             => '9999-12-31T23:30:00+00:00',
+                'identifier'        => 'Asia/Tokyo',
+                'expectedTimeOfDay' => '08:30'
             ]
         ];
     }
@@ -1306,6 +1581,64 @@ final class InstantTest extends TestCase
         ];
     }
 
+    public static function boundaryStringsDataProvider(): array
+    {
+        return [
+            'Latest moment'                          => [
+                'value'           => '9999-12-31T23:59:59.999999+00:00',
+                'expectedIso8601' => '9999-12-31T23:59:59.999999+00:00'
+            ],
+            'Latest second in another offset'        => [
+                'value'           => '9999-12-31T22:59:59-01:00',
+                'expectedIso8601' => '9999-12-31T23:59:59.000000+00:00'
+            ],
+            'Year 0001 already in the year 0000'     => [
+                'value'           => '0001-01-01T00:00:00+01:00',
+                'expectedIso8601' => '0000-12-31T23:00:00.000000+00:00'
+            ],
+            'Year 0000 already in the previous year' => [
+                'value'           => '0000-01-01T00:00:00+01:00',
+                'expectedIso8601' => '-0001-12-31T23:00:00.000000+00:00'
+            ]
+        ];
+    }
+
+    public static function unreachableStringsDataProvider(): array
+    {
+        return [
+            'First second after the range'  => ['value' => '9999-12-31T23:00:00-01:00'],
+            'Last second of a local day'    => ['value' => '9999-12-31T23:59:59-01:00'],
+            'Fractional seconds and offset' => ['value' => '9999-12-31T23:59:59.999999-00:01']
+        ];
+    }
+
+    public static function boundaryUnixSecondsDataProvider(): array
+    {
+        return [
+            'Latest second'        => [
+                'seconds'         => 253402300799,
+                'expectedIso8601' => '9999-12-31T23:59:59+00:00'
+            ],
+            'Earliest second'      => [
+                'seconds'         => PHP_INT_MIN,
+                'expectedIso8601' => '-292277022657-01-27T08:29:52+00:00'
+            ],
+            'Before the year 0000' => [
+                'seconds'         => -62167219201,
+                'expectedIso8601' => '-0001-12-31T23:59:59+00:00'
+            ]
+        ];
+    }
+
+    public static function unreachableDurationsDataProvider(): array
+    {
+        return [
+            'One second past the range'       => ['value' => '9999-12-31T23:59:59+00:00', 'seconds' => 1],
+            'Longest duration from the epoch' => ['value' => '1970-01-01T00:00:00+00:00', 'seconds' => PHP_INT_MAX],
+            'Year with more than four digits' => ['value' => '1970-01-01T00:00:00+00:00', 'seconds' => 99999999999999]
+        ];
+    }
+
     public static function validDatabaseStringsDataProvider(): array
     {
         return [
@@ -1337,6 +1670,14 @@ final class InstantTest extends TestCase
                 'value'           => '2026-01-01 00:00:00',
                 'expectedIso8601' => '2026-01-01T00:00:00+00:00'
             ]
+        ];
+    }
+
+    public static function unreachableUnixSecondsDataProvider(): array
+    {
+        return [
+            'Longest timestamp'            => ['seconds' => PHP_INT_MAX],
+            'First second after the range' => ['seconds' => 253402300800]
         ];
     }
 }

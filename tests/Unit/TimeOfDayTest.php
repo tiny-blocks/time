@@ -137,6 +137,18 @@ final class TimeOfDayTest extends TestCase
         self::assertFalse($result);
     }
 
+    public function testFromInstantWhenInstantHasOffsetThenReadsUtc(): void
+    {
+        /** @Given an Instant created with an offset */
+        $instant = Instant::fromString(value: '2026-02-17T22:30:00-03:00');
+
+        /** @When deriving the time of day */
+        $time = TimeOfDay::fromInstant(instant: $instant);
+
+        /** @Then the time of day is the one in UTC */
+        self::assertSame('01:30', $time->toString());
+    }
+
     public function testFromStringWhenHasSecondsThenDiscardsSeconds(): void
     {
         /** @When creating a TimeOfDay from the string '08:30:00' */

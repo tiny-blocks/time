@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
+use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidPeriod;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -44,6 +45,7 @@ final readonly class Period implements ValueObject
      * @param Duration $duration The length of the period (must not be zero).
      * @return Period The created period.
      * @throws InvalidPeriod If the duration is zero.
+     * @throws InvalidInstant If the end of the period falls after the year 9999.
      */
     public static function startingAt(Instant $from, Duration $duration): Period
     {

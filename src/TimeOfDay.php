@@ -85,19 +85,16 @@ final readonly class TimeOfDay implements ValueObject
     }
 
     /**
-     * Creates a TimeOfDay from an Instant.
+     * Creates a TimeOfDay from an Instant, always read in UTC.
+     *
+     * <p>Use {@see Instant::toTimeOfDay()} for the wall clock of another timezone.</p>
      *
      * @param Instant $instant The point in time to extract the time from (in UTC).
-     * @return TimeOfDay The corresponding time of day.
+     * @return TimeOfDay The corresponding time of day in UTC.
      */
     public static function fromInstant(Instant $instant): TimeOfDay
     {
-        $dateTime = $instant->toDateTimeImmutable();
-
-        return new TimeOfDay(
-            hour: (int)$dateTime->format('G'),
-            minute: (int)$dateTime->format('i')
-        );
+        return $instant->toTimeOfDay(zone: Timezone::utc());
     }
 
     /**

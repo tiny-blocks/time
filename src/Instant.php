@@ -22,6 +22,10 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * equality compares a property that is not itself a value object by identity: an instance holding a
  * date-time object would never equal another holding the same moment, and neither would any value
  * object that wraps one.</p>
+ *
+ * <p>The latest supported moment is 9999-12-31T23:59:59.999999+00:00, because a later year does not fit the
+ * four digits of the canonical text. The earliest is the lowest Unix timestamp an integer holds. An operation
+ * that would leave this range throws instead of returning an Instant that cannot be read back.</p>
  */
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
 final readonly class Instant implements ValueObject
@@ -56,7 +60,7 @@ final readonly class Instant implements ValueObject
      *
      * @param string $value A date-time string in a supported format (e.g. 2026-02-17T10:30:00+00:00).
      * @return Instant The created Instant, normalized to UTC.
-     * @throws InvalidInstant If the value cannot be decoded into a valid instant.
+     * @throws InvalidInstant If the value cannot be decoded, or if it denotes a moment after the year 9999 in UTC.
      */
     public static function fromString(string $value): Instant
     {
@@ -71,6 +75,7 @@ final readonly class Instant implements ValueObject
      *
      * @param int $seconds The number of seconds since the Unix epoch (1970-01-01T00:00:00Z).
      * @return Instant The created Instant, normalized to UTC.
+     * @throws InvalidInstant If the moment falls after the year 9999.
      */
     public static function fromUnixSeconds(int $seconds): Instant
     {
@@ -85,13 +90,13 @@ final readonly class Instant implements ValueObject
      *
      * @param Duration $duration The amount of time to add.
      * @return Instant A new Instant shifted forward in time.
+     * @throws InvalidInstant If the resulting moment falls after the year 9999.
      */
     public function plus(Duration $duration): Instant
     {
-        $template = '+%d seconds';
-        $modified = $this->toDateTimeImmutable()->modify(sprintf($template, $duration->toSeconds()));
+        $shifted = IsoMoment::shift(seconds: $duration->toSeconds(), datetime: $this->toDateTimeImmutable());
 
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $modified));
+        return new Instant(canonical: IsoMoment::canonicalize(datetime: $shifted));
     }
 
     /**
@@ -99,13 +104,13 @@ final readonly class Instant implements ValueObject
      *
      * @param Duration $duration The amount of time to subtract.
      * @return Instant A new Instant shifted backward in time.
+     * @throws InvalidInstant If the resulting moment precedes the earliest Unix timestamp an integer holds.
      */
     public function minus(Duration $duration): Instant
     {
-        $template = '-%d seconds';
-        $modified = $this->toDateTimeImmutable()->modify(sprintf($template, $duration->toSeconds()));
+        $shifted = IsoMoment::shift(seconds: -$duration->toSeconds(), datetime: $this->toDateTimeImmutable());
 
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $modified));
+        return new Instant(canonical: IsoMoment::canonicalize(datetime: $shifted));
     }
 
     /**
@@ -140,6 +145,7 @@ final readonly class Instant implements ValueObject
      * @param int $years The number of years to add (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the year shift, normalized to UTC.
+     * @throws InvalidInstant If the resulting local date fits but its moment falls after the year 9999 in UTC.
      * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function plusYears(int $years, ?Timezone $zone = null): Instant
@@ -200,6 +206,7 @@ final readonly class Instant implements ValueObject
      * @param int $years The number of years to subtract (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the year shift, normalized to UTC.
+     * @throws InvalidInstant If the resulting local date fits but its moment falls after the year 9999 in UTC.
      * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function minusYears(int $years, ?Timezone $zone = null): Instant
@@ -224,6 +231,7 @@ final readonly class Instant implements ValueObject
      * @param int $months The number of months to add (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the month shift, normalized to UTC.
+     * @throws InvalidInstant If the resulting local date fits but its moment falls after the year 9999 in UTC.
      * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function plusMonths(int $months, ?Timezone $zone = null): Instant
@@ -245,6 +253,7 @@ final readonly class Instant implements ValueObject
      * @param int $months The number of months to subtract (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the month shift, normalized to UTC.
+     * @throws InvalidInstant If the resulting local date fits but its moment falls after the year 9999 in UTC.
      * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function minusMonths(int $months, ?Timezone $zone = null): Instant
@@ -264,6 +273,23 @@ final readonly class Instant implements ValueObject
         $datetime = $this->toDateTimeImmutable()->setTimezone($zone->toDateTimeZone());
 
         return LocalDate::fromString(value: $datetime->format('Y-m-d'));
+    }
+
+    /**
+     * Projects this instant into a time of day under the given timezone.
+     *
+     * <p>The result is the wall clock of that timezone, the counterpart of {@see Instant::toLocalDate()}, and
+     * not the time elapsed since midnight. On a day with a daylight saving transition the two differ, and both
+     * occurrences of a repeated hour project to the same time of day. Seconds are discarded.</p>
+     *
+     * @param Timezone $zone The timezone used to determine the wall clock.
+     * @return TimeOfDay The time of day in the given timezone at this instant.
+     */
+    public function toTimeOfDay(Timezone $zone): TimeOfDay
+    {
+        $datetime = $this->toDateTimeImmutable()->setTimezone($zone->toDateTimeZone());
+
+        return TimeOfDay::fromString(value: $datetime->format('H:i'));
     }
 
     /**

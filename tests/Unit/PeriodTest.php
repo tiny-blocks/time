@@ -6,6 +6,7 @@ namespace Test\TinyBlocks\Time\Unit;
 
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidPeriod;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Period;
@@ -323,6 +324,21 @@ final class PeriodTest extends TestCase
 
         /** @Then the duration should be 3600 seconds */
         self::assertSame(3600, $duration->toSeconds());
+    }
+
+    public function testStartingAtWhenEndIsAfterYear9999ThenInvalidInstant(): void
+    {
+        /** @Given the latest supported second */
+        $from = Instant::fromString(value: '9999-12-31T23:59:59+00:00');
+
+        /** @And a Duration of one second */
+        $duration = Duration::fromSeconds(seconds: 1);
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+
+        /** @When creating the period */
+        Period::startingAt(from: $from, duration: $duration);
     }
 
     public function testStartingAtWhenDurationIsZeroThenThrowsInvalidPeriod(): void
