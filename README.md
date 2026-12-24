@@ -12,6 +12,7 @@
         - [Creating from Unix seconds](#creating-from-unix-seconds)
         - [Adding and subtracting time](#adding-and-subtracting-time)
         - [Adding and subtracting months and years](#adding-and-subtracting-months-and-years)
+        - [Supported range](#supported-range)
         - [Measuring distance between instants](#measuring-distance-between-instants)
         - [Comparing instants](#comparing-instants)
         - [Emitting with sub-second precision](#emitting-with-sub-second-precision)
@@ -43,6 +44,7 @@
         - [Creating from components](#creating-from-components)
         - [Creating from a string](#creating-from-a-string-1)
         - [Deriving from an Instant](#deriving-from-an-instant-1)
+        - [Reading the wall clock of a timezone](#reading-the-wall-clock-of-a-timezone)
         - [Named constructors](#named-constructors)
         - [Comparing times](#comparing-times)
         - [Measuring distance between times](#measuring-distance-between-times)
@@ -254,6 +256,27 @@ $instant = Instant::fromString(value: '2026-02-08T07:30:00+00:00');
 # The local time 2026-02-08 02:30 plus one month targets the non-existent local 2026-03-08 02:30,
 # so PHP resolves it forward to 03:30 -04:00.
 $instant->plusMonths(months: 1, zone: $newYork)->toIso8601(); # 2026-03-08T07:30:00+00:00
+```
+
+#### Supported range
+
+The latest supported moment is `9999-12-31T23:59:59.999999+00:00`. Every operation that would go past it throws
+`InvalidInstant`, a string whose offset moves it into the year 10000 included. The earliest supported moment is the
+lowest Unix timestamp an integer holds. Moments before the year 0001 are supported, but `toLocalDate` cannot project
+them, since a `LocalDate` goes from 0001 to 9999.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\Instant;
+
+$latest = Instant::fromString(value: '9999-12-31T23:59:59+00:00');
+
+$latest->plus(duration: Duration::fromSeconds(seconds: 1)); # throws InvalidInstant
+Instant::fromString(value: '9999-12-31T23:59:59-01:00');    # throws InvalidInstant
 ```
 
 #### Measuring distance between instants
@@ -826,6 +849,35 @@ $time = TimeOfDay::fromInstant(instant: $instant);
 
 $time->hour;   # 14
 $time->minute; # 30
+```
+
+#### Reading the wall clock of a timezone
+
+`Instant::toTimeOfDay` projects an `Instant` into the time of day a clock on the wall shows in the given timezone. It is
+the counterpart of `Instant::toLocalDate`.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Timezone;
+
+$newYork = Timezone::from(identifier: 'America/New_York');
+$instant = Instant::fromString(value: '2026-02-17T14:30:00+00:00');
+
+$instant->toTimeOfDay(zone: $newYork)->toString();        # 09:30
+$instant->toTimeOfDay(zone: Timezone::utc())->toString(); # 14:30
+```
+
+The result is not the time elapsed since midnight. On a day with a daylight saving transition the two differ, and both
+occurrences of a repeated hour project to the same time of day.
+
+```php
+# Both are 01:30 in New York on 2026-11-01, one hour apart on the timeline.
+Instant::fromString(value: '2026-11-01T05:30:00+00:00')->toTimeOfDay(zone: $newYork)->toString(); # 01:30
+Instant::fromString(value: '2026-11-01T06:30:00+00:00')->toTimeOfDay(zone: $newYork)->toString(); # 01:30
 ```
 
 #### Named constructors

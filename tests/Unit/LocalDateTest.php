@@ -9,6 +9,7 @@ use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\DayOfWeek;
+use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\LocalDate;
@@ -790,6 +791,24 @@ final class LocalDateTest extends TestCase
 
         /** @Then the output matches YYYY-MM-DD format */
         self::assertSame('2026-05-23', $iso);
+    }
+
+    public function testAtTimeWhenMomentIsAfterYear9999ThenInvalidInstant(): void
+    {
+        /** @Given the last supported date */
+        $date = LocalDate::of(year: 9999, month: 12, day: 31);
+
+        /** @And the New York timezone */
+        $newYork = Timezone::from(identifier: 'America/New_York');
+
+        /** @And a time of day that is already in the next year in UTC */
+        $time = TimeOfDay::from(hour: 23, minute: 0);
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+
+        /** @When combining the date with the time of day */
+        $date->atTime(time: $time, zone: $newYork);
     }
 
     public function testInstantToLocalDateWhenEastZoneIsAheadThenNextDate(): void

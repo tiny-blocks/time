@@ -6,6 +6,7 @@ namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
 use TinyBlocks\Mapper\ScalarCodec;
+use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Internal\CalendarDay;
 use TinyBlocks\Time\Internal\IsoDate;
@@ -125,6 +126,7 @@ final readonly class LocalDate implements ValueObject
      * @param TimeOfDay $time The civil time of day to combine with this date.
      * @param Timezone $zone The timezone the civil date and time are read in.
      * @return Instant The instant those civil values denote in that timezone.
+     * @throws InvalidInstant If the moment falls after the year 9999 in UTC.
      */
     public function atTime(TimeOfDay $time, Timezone $zone): Instant
     {
