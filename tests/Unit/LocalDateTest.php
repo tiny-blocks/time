@@ -1066,6 +1066,26 @@ final class LocalDateTest extends TestCase
         self::assertSame($expected, $instant->toIso8601());
     }
 
+    #[DataProvider('repeatedCivilTimeDataProvider')]
+    public function testAtTimeWhenCivilTimeHappensTwiceThenTheEarlierOccurrenceIsReturned(
+        string $date,
+        int $hour,
+        int $minute,
+        string $zone,
+        string $expected
+    ): void {
+        /** @Given a civil date and time that the clocks of the timezone show twice */
+
+        /** @When the date is combined with the time in that zone */
+        $instant = LocalDate::fromString(value: $date)->atTime(
+            time: TimeOfDay::from(hour: $hour, minute: $minute),
+            zone: Timezone::from(identifier: $zone)
+        );
+
+        /** @Then the resulting instant is the earlier of the two occurrences */
+        self::assertSame($expected, $instant->toIso8601());
+    }
+
     public function testAtTimeWhenCivilTimeFallsInTheSpringForwardGapThenItResolvesForward(): void
     {
         /** @Given the New York day when clocks jump from 02:00 straight to 03:00 */
@@ -1159,6 +1179,90 @@ final class LocalDateTest extends TestCase
                 'minute'   => 30,
                 'zone'     => 'America/New_York',
                 'expected' => '2026-03-08T06:30:00+00:00'
+            ],
+            'Zone without daylight saving'            => [
+                'date'     => '2027-06-15',
+                'hour'     => 10,
+                'minute'   => 30,
+                'zone'     => 'Asia/Tokyo',
+                'expected' => '2027-06-15T01:30:00+00:00'
+            ],
+            'Gap of a zone ahead of UTC'              => [
+                'date'     => '2027-03-28',
+                'hour'     => 2,
+                'minute'   => 30,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-03-28T01:30:00+00:00'
+            ],
+            'Last minute before a one hour overlap'   => [
+                'date'     => '2027-10-31',
+                'hour'     => 1,
+                'minute'   => 59,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-10-30T23:59:00+00:00'
+            ],
+            'First minute after a one hour overlap'   => [
+                'date'     => '2027-10-31',
+                'hour'     => 3,
+                'minute'   => 0,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-10-31T02:00:00+00:00'
+            ],
+            'First minute after a western overlap'    => [
+                'date'     => '2027-11-07',
+                'hour'     => 2,
+                'minute'   => 0,
+                'zone'     => 'America/New_York',
+                'expected' => '2027-11-07T07:00:00+00:00'
+            ],
+            'Last minute before a half hour overlap'  => [
+                'date'     => '2027-04-04',
+                'hour'     => 1,
+                'minute'   => 29,
+                'zone'     => 'Australia/Lord_Howe',
+                'expected' => '2027-04-03T14:29:00+00:00'
+            ],
+            'First minute after a half hour overlap'  => [
+                'date'     => '2027-04-04',
+                'hour'     => 2,
+                'minute'   => 0,
+                'zone'     => 'Australia/Lord_Howe',
+                'expected' => '2027-04-03T15:30:00+00:00'
+            ],
+            'First minute after an offset change'     => [
+                'date'     => '2004-06-01',
+                'hour'     => 0,
+                'minute'   => 0,
+                'zone'     => 'America/Argentina/Catamarca',
+                'expected' => '2004-06-01T04:00:00+00:00'
+            ],
+            'Last minute before a repeated day'       => [
+                'date'     => '1892-07-03',
+                'hour'     => 23,
+                'minute'   => 59,
+                'zone'     => 'Pacific/Apia',
+                'expected' => '1892-07-03T11:25:56+00:00'
+            ],
+            'First minute after a repeated day'       => [
+                'date'     => '1892-07-05',
+                'hour'     => 0,
+                'minute'   => 0,
+                'zone'     => 'Pacific/Apia',
+                'expected' => '1892-07-05T11:26:56+00:00'
+            ],
+            'First supported date'                    => [
+                'date'     => '0001-01-01',
+                'hour'     => 0,
+                'minute'   => 0,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '0000-12-31T23:06:32+00:00'
+            ],
+            'Last supported date'                     => [
+                'date'     => '9999-12-31',
+                'hour'     => 23,
+                'minute'   => 59,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '9999-12-31T22:59:00+00:00'
             ]
         ];
     }
@@ -1177,6 +1281,145 @@ final class LocalDateTest extends TestCase
             'Full datetime string'             => ['value' => '2026-05-23T00:00:00+00:00'],
             'Date with trailing whitespace'    => ['value' => '2026-05-23 '],
             'Date with leading whitespace'     => ['value' => ' 2026-05-23']
+        ];
+    }
+
+    public static function repeatedCivilTimeDataProvider(): array
+    {
+        return [
+            'America/New_York'                         => [
+                'date'     => '2027-11-07',
+                'hour'     => 1,
+                'minute'   => 33,
+                'zone'     => 'America/New_York',
+                'expected' => '2027-11-07T05:33:00+00:00'
+            ],
+            'America/Santiago'                         => [
+                'date'     => '2027-04-03',
+                'hour'     => 23,
+                'minute'   => 30,
+                'zone'     => 'America/Santiago',
+                'expected' => '2027-04-04T02:30:00+00:00'
+            ],
+            'America/Sao_Paulo'                        => [
+                'date'     => '2018-02-17',
+                'hour'     => 23,
+                'minute'   => 30,
+                'zone'     => 'America/Sao_Paulo',
+                'expected' => '2018-02-18T01:30:00+00:00'
+            ],
+            'Atlantic/Azores'                          => [
+                'date'     => '2027-10-31',
+                'hour'     => 0,
+                'minute'   => 30,
+                'zone'     => 'Atlantic/Azores',
+                'expected' => '2027-10-31T00:30:00+00:00'
+            ],
+            'Europe/Berlin'                            => [
+                'date'     => '2027-10-31',
+                'hour'     => 2,
+                'minute'   => 33,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-10-31T00:33:00+00:00'
+            ],
+            'Europe/London'                            => [
+                'date'     => '2027-10-31',
+                'hour'     => 1,
+                'minute'   => 33,
+                'zone'     => 'Europe/London',
+                'expected' => '2027-10-31T00:33:00+00:00'
+            ],
+            'Australia/Sydney'                         => [
+                'date'     => '2027-04-04',
+                'hour'     => 2,
+                'minute'   => 30,
+                'zone'     => 'Australia/Sydney',
+                'expected' => '2027-04-03T15:30:00+00:00'
+            ],
+            'First repeated minute of one hour'        => [
+                'date'     => '2027-10-31',
+                'hour'     => 2,
+                'minute'   => 0,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-10-31T00:00:00+00:00'
+            ],
+            'Last repeated minute of one hour'         => [
+                'date'     => '2027-10-31',
+                'hour'     => 2,
+                'minute'   => 59,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2027-10-31T00:59:00+00:00'
+            ],
+            'First repeated minute of half an hour'    => [
+                'date'     => '2027-04-04',
+                'hour'     => 1,
+                'minute'   => 30,
+                'zone'     => 'Australia/Lord_Howe',
+                'expected' => '2027-04-03T14:30:00+00:00'
+            ],
+            'Last repeated minute of half an hour'     => [
+                'date'     => '2027-04-04',
+                'hour'     => 1,
+                'minute'   => 59,
+                'zone'     => 'Australia/Lord_Howe',
+                'expected' => '2027-04-03T14:59:00+00:00'
+            ],
+            'Standard offset change'                   => [
+                'date'     => '2015-08-14',
+                'hour'     => 23,
+                'minute'   => 30,
+                'zone'     => 'Asia/Pyongyang',
+                'expected' => '2015-08-14T14:30:00+00:00'
+            ],
+            'Change from one standard time to another' => [
+                'date'     => '1979-10-25',
+                'hour'     => 23,
+                'minute'   => 0,
+                'zone'     => 'Africa/Algiers',
+                'expected' => '1979-10-25T22:00:00+00:00'
+            ],
+            'Date line change of twenty-three hours'   => [
+                'date'     => '1969-09-30',
+                'hour'     => 12,
+                'minute'   => 0,
+                'zone'     => 'Pacific/Kwajalein',
+                'expected' => '1969-09-30T01:00:00+00:00'
+            ],
+            'First minute of a repeated day'           => [
+                'date'     => '1892-07-04',
+                'hour'     => 0,
+                'minute'   => 0,
+                'zone'     => 'Pacific/Apia',
+                'expected' => '1892-07-03T11:26:56+00:00'
+            ],
+            'Last minute of a repeated day'            => [
+                'date'     => '1892-07-04',
+                'hour'     => 23,
+                'minute'   => 59,
+                'zone'     => 'Pacific/Apia',
+                'expected' => '1892-07-04T11:25:56+00:00'
+            ],
+            'Beyond the explicit transitions, north'   => [
+                'date'     => '2050-10-30',
+                'hour'     => 2,
+                'minute'   => 30,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '2050-10-30T00:30:00+00:00'
+            ],
+            'Beyond the explicit transitions, south'   => [
+                'date'     => '2050-04-03',
+                'hour'     => 2,
+                'minute'   => 30,
+                'zone'     => 'Australia/Sydney',
+                'expected' => '2050-04-02T15:30:00+00:00'
+            ],
+            'Close to the last supported year'         => [
+                'date'     => '9998-10-25',
+                'hour'     => 2,
+                'minute'   => 30,
+                'zone'     => 'Europe/Berlin',
+                'expected' => '9998-10-25T00:30:00+00:00'
+            ]
         ];
     }
 }

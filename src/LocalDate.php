@@ -9,6 +9,7 @@ use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Internal\CalendarDay;
+use TinyBlocks\Time\Internal\CivilMoment;
 use TinyBlocks\Time\Internal\IsoDate;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -119,9 +120,10 @@ final readonly class LocalDate implements ValueObject
      * so the timezone is what anchors them to a point on the timeline.</p>
      *
      * <p>Daylight saving leaves two civil times that are not one-to-one with the timeline, and both
-     * resolve deterministically. A time inside the spring-forward gap does not exist, and it maps to the
-     * same instant as the first civil time after the gap. A time inside the fall-back overlap happens
-     * twice, and it maps to the earlier of the two, the one still on the pre-transition offset.</p>
+     * resolve deterministically. A time inside the spring-forward gap does not exist, and it moves
+     * forward by the length of the gap, so 02:30 in a one-hour gap maps to the same instant as 03:30. A
+     * time inside the fall-back overlap happens twice, and it maps to the earlier of the two, the one still
+     * on the pre-transition offset.</p>
      *
      * @param TimeOfDay $time The civil time of day to combine with this date.
      * @param Timezone $zone The timezone the civil date and time are read in.
@@ -133,9 +135,9 @@ final readonly class LocalDate implements ValueObject
         $template = '%s %02d:%02d:00';
         $civil = sprintf($template, $this->toIso8601(), $time->hour, $time->minute);
 
-        $datetime = new DateTimeImmutable(datetime: $civil, timezone: $zone->toDateTimeZone());
+        $moment = CivilMoment::from(zone: $zone->toDateTimeZone(), civil: $civil);
 
-        return Instant::fromUnixSeconds(seconds: $datetime->getTimestamp());
+        return Instant::fromUnixSeconds(seconds: $moment->toEarliestUnixSeconds());
     }
 
     /**

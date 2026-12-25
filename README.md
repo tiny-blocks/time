@@ -1039,9 +1039,8 @@ $instant->toIso8601(); # 2026-06-15T03:00:00+00:00
 ```
 
 Daylight saving leaves two civil times that are not one-to-one with the timeline, and both resolve deterministically. A
-time inside the spring-forward gap does not exist, and it maps to the same instant as the first civil time after the
-gap. A time inside the fall-back overlap happens twice, and it maps to the earlier of the two, the one still on the
-pre-transition offset.
+time inside the spring-forward gap does not exist, and it moves forward by the length of the gap. A time inside the
+fall-back overlap happens twice, and it maps to the earlier of the two, the one still on the pre-transition offset.
 
 ```php
 $springForward = LocalDate::of(year: 2026, month: 3, day: 8);
