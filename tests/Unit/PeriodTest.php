@@ -374,6 +374,24 @@ final class PeriodTest extends TestCase
         self::assertSame($duration->toSeconds(), $periodFromStartingAt->duration()->toSeconds());
     }
 
+    public function testDurationWhenLastSecondIsUnfinishedThenItIsNotCounted(): void
+    {
+        /** @Given a Period that ends a fifth of a second after a whole second */
+        $period = Period::from(
+            from: Instant::fromString(value: '2026-02-17T10:00:00.900000+00:00'),
+            to: Instant::fromString(value: '2026-02-17T10:00:02.100000+00:00')
+        );
+
+        /** @When reading its Duration */
+        $duration = $period->duration();
+
+        /** @Then only the whole seconds are counted */
+        self::assertSame(1, $duration->toSeconds());
+
+        /** @And the period starting at the same moment with that duration does not end after the original */
+        self::assertTrue($period->from->plus(duration: $duration)->isBeforeOrEqual(other: $period->to));
+    }
+
     public function testOverlapsWithWhenNonOverlappingPeriodsThenIsSymmetric(): void
     {
         /** @Given a Period [08:00, 09:00) */

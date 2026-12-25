@@ -7,19 +7,19 @@ namespace Test\TinyBlocks\Time\Unit;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
-use TinyBlocks\Time\Internal\ZonedShift;
+use TinyBlocks\Time\Internal\CivilSeconds;
 
-final class ZonedShiftTest extends TestCase
+final class CivilSecondsTest extends TestCase
 {
     public function testConstructorWhenInvokedViaReflectionThenInstanceIsCreated(): void
     {
         /** @Given an instance allocated without invoking the private constructor */
-        $instance = new ReflectionClass(ZonedShift::class)->newInstanceWithoutConstructor();
+        $instance = new ReflectionClass(CivilSeconds::class)->newInstanceWithoutConstructor();
 
         /** @When the private constructor of the static-only collaborator is invoked through reflection */
-        new ReflectionMethod(ZonedShift::class, '__construct')->invoke($instance);
+        new ReflectionMethod(CivilSeconds::class, '__construct')->invoke($instance);
 
         /** @Then the collaborator is instantiated */
-        self::assertInstanceOf(ZonedShift::class, $instance);
+        self::assertInstanceOf(CivilSeconds::class, $instance);
     }
 }

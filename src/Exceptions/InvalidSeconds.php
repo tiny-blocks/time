@@ -29,4 +29,14 @@ final class InvalidSeconds extends InvalidArgumentException
 
         return new InvalidSeconds(message: sprintf($template, $current, $subtracted));
     }
+
+    /**
+     * Creates an InvalidSeconds signaling a total that an integer cannot hold.
+     *
+     * @return InvalidSeconds The composed exception describing the supported range.
+     */
+    public static function becauseTotalIsOutOfRange(): InvalidSeconds
+    {
+        return new InvalidSeconds(message: 'The total exceeds the highest number of seconds an integer holds.');
+    }
 }

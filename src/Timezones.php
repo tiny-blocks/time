@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use Countable;
+use JsonSerializable;
 use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\KeyPreservation;
@@ -13,7 +14,7 @@ use TinyBlocks\Time\Exceptions\InvalidTimezone;
 /**
  * Immutable collection of Timezone objects.
  */
-final readonly class Timezones implements Countable
+final readonly class Timezones implements Countable, JsonSerializable
 {
     private function __construct(private Collectible $timezones)
     {
@@ -89,7 +90,19 @@ final readonly class Timezones implements Countable
     }
 
     /**
+     * Returns the collection as the structure the mapper writes.
+     *
+     * @return array{timezones: list<string>} The IANA identifiers under the key <code>timezones</code>.
+     */
+    public function jsonSerialize(): array
+    {
+        return ['timezones' => $this->toStrings()];
+    }
+
+    /**
      * Finds a Timezone by its IANA identifier.
+     *
+     * <p>The search compares the text, so an alias does not find its current name.</p>
      *
      * @param string $iana The IANA timezone identifier to search for (e.g. America/Sao_Paulo).
      * @return Timezone|null The matching Timezone, or null if not found.

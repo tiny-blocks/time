@@ -116,6 +116,18 @@ final class TimezonesTest extends TestCase
         self::assertSame('America/Sao_Paulo', $timezones->all()[0]->value);
     }
 
+    public function testFindByIdentifierWhenAliasThenCurrentNameIsNotFound(): void
+    {
+        /** @Given a collection with the current name of a timezone */
+        $timezones = Timezones::fromStrings('Asia/Kolkata');
+
+        /** @When searching for its backward compatible alias */
+        $timezone = $timezones->findByIdentifier(iana: 'Asia/Calcutta');
+
+        /** @Then nothing is found, because the identifiers are compared as text */
+        self::assertNull($timezone);
+    }
+
     public function testFromStringsWhenInvalidIdentifierThenInvalidTimezone(): void
     {
         /** @Then an InvalidTimezone exception should be thrown */

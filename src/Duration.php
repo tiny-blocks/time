@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
+use JsonSerializable;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
 use TinyBlocks\Time\Internal\Seconds;
 use TinyBlocks\Vo\ValueObject;
@@ -13,7 +14,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents an immutable, unsigned quantity of time measured in seconds.
  * A Duration has no reference point on the timeline, it expresses only "how much" time.
  */
-final readonly class Duration implements ValueObject
+final readonly class Duration implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
@@ -40,7 +41,7 @@ final readonly class Duration implements ValueObject
      *
      * @param int $days The number of days (must be non-negative).
      * @return Duration The created Duration.
-     * @throws InvalidSeconds If the value is negative.
+     * @throws InvalidSeconds If the value is negative or exceeds the highest number of seconds an integer holds.
      */
     public static function fromDays(int $days): Duration
     {
@@ -52,7 +53,7 @@ final readonly class Duration implements ValueObject
      *
      * @param int $hours The number of hours (must be non-negative).
      * @return Duration The created Duration.
-     * @throws InvalidSeconds If the value is negative.
+     * @throws InvalidSeconds If the value is negative or exceeds the highest number of seconds an integer holds.
      */
     public static function fromHours(int $hours): Duration
     {
@@ -64,7 +65,7 @@ final readonly class Duration implements ValueObject
      *
      * @param int $minutes The number of minutes (must be non-negative).
      * @return Duration The created Duration.
-     * @throws InvalidSeconds If the value is negative.
+     * @throws InvalidSeconds If the value is negative or exceeds the highest number of seconds an integer holds.
      */
     public static function fromMinutes(int $minutes): Duration
     {
@@ -88,6 +89,7 @@ final readonly class Duration implements ValueObject
      *
      * @param Duration $other The Duration to add.
      * @return Duration A new Duration representing the sum.
+     * @throws InvalidSeconds If the sum exceeds the highest number of seconds an integer holds.
      */
     public function plus(Duration $other): Duration
     {
@@ -189,5 +191,15 @@ final readonly class Duration implements ValueObject
     public function isGreaterThan(Duration $other): bool
     {
         return $this->seconds->isGreaterThan(other: $other->seconds);
+    }
+
+    /**
+     * Returns the duration as a JSON number.
+     *
+     * @return int The number of seconds, the number the mapper writes.
+     */
+    public function jsonSerialize(): int
+    {
+        return $this->toSeconds();
     }
 }

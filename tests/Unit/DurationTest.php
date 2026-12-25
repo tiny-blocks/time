@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\Duration;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
@@ -290,6 +292,19 @@ final class DurationTest extends TestCase
         self::assertFalse($oneHour->isLessThan(other: $fifteenMinutes));
     }
 
+    public function testPlusWhenSumExceedsAnIntegerThenInvalidSeconds(): void
+    {
+        /** @Given the longest Duration */
+        $longest = Duration::fromSeconds(seconds: PHP_INT_MAX);
+
+        /** @Then an exception indicating that the total is out of range should be thrown */
+        $this->expectException(InvalidSeconds::class);
+        $this->expectExceptionMessage('The total exceeds the highest number of seconds an integer holds.');
+
+        /** @When adding one second */
+        $longest->plus(other: Duration::fromSeconds(seconds: 1));
+    }
+
     public function testFromDaysWhenPositiveValueThenConvertsToSeconds(): void
     {
         /** @When creating a Duration from 1 day */
@@ -425,6 +440,18 @@ final class DurationTest extends TestCase
         self::assertSame(1800, $duration->toSeconds());
     }
 
+    #[DataProvider('overflowingFactoriesDataProvider')]
+    public function testFactoryWhenTotalExceedsAnIntegerThenInvalidSeconds(Closure $factory): void
+    {
+        /** @Given an amount whose seconds do not fit an integer */
+        /** @Then an exception indicating that the total is out of range should be thrown */
+        $this->expectException(InvalidSeconds::class);
+        $this->expectExceptionMessage('The total exceeds the highest number of seconds an integer holds.');
+
+        /** @When creating the Duration */
+        $factory();
+    }
+
     public function testIsGreaterThanWhenDurationsAreEqualThenReturnsFalse(): void
     {
         /** @Given a Duration of 30 minutes */
@@ -548,5 +575,15 @@ final class DurationTest extends TestCase
         self::assertSame($fromSeconds->toSeconds(), $fromMinutes->toSeconds());
         self::assertSame($fromMinutes->toSeconds(), $fromHours->toSeconds());
         self::assertSame($fromHours->toSeconds(), $fromDays->toSeconds());
+    }
+
+    public static function overflowingFactoriesDataProvider(): array
+    {
+        return [
+            'Days'          => ['factory' => static fn(): Duration => Duration::fromDays(days: PHP_INT_MAX)],
+            'Hours'         => ['factory' => static fn(): Duration => Duration::fromHours(hours: PHP_INT_MAX)],
+            'Minutes'       => ['factory' => static fn(): Duration => Duration::fromMinutes(minutes: PHP_INT_MAX)],
+            'Negative days' => ['factory' => static fn(): Duration => Duration::fromDays(days: PHP_INT_MIN)]
+        ];
     }
 }

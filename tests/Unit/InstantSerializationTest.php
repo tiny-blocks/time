@@ -6,9 +6,11 @@ namespace Test\TinyBlocks\Time\Unit;
 
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\Event;
+use TinyBlocks\Mapper\Codec;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Precision;
 
 final class InstantSerializationTest extends TestCase
 {
@@ -49,5 +51,43 @@ final class InstantSerializationTest extends TestCase
 
         /** @When an instant is rebuilt from a non-date string */
         $mapper->toObject(type: Instant::class, source: 'not-a-date');
+    }
+
+    public function testUnserializeWhenWrittenByAnEarlierVersionThenInstantIsRestored(): void
+    {
+        /** @Given the serialized form version 2.8 of the library gives an Instant */
+        $template = "O:23:\"%1\$s\":1:{s:34:\"\0%1\$s\0canonical\";s:32:\"%2\$s\";}";
+
+        /** @And an Instant stored in that form */
+        $serialized = sprintf($template, 'TinyBlocks\Time\Instant', '2026-02-17T10:30:00.123456+00:00');
+
+        /** @When it is unserialized */
+        $instant = unserialize($serialized);
+
+        /** @Then it equals the same moment and serializes to the same text */
+        self::assertEquals(Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00'), $instant);
+        self::assertSame($serialized, serialize($instant));
+    }
+
+    public function testToArrayWhenMicrosecondCodecIsRegisteredThenRoundTripsTheInstant(): void
+    {
+        /** @Given a mapper with a codec that writes instants in microseconds */
+        $mapper = Mapper::create()->withMapping(type: Instant::class, mapping: Codec::from(
+            decode: static fn(string $value): Instant => Instant::fromString(value: $value),
+            encode: static fn(Instant $instant): string => $instant->toIso8601(precision: Precision::Microseconds)
+        ));
+
+        /** @And an event whose instant has a fraction of a second */
+        $event = new Event(name: 'launch', occurredAt: Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00'));
+
+        /** @When the event is serialized to an array */
+        $array = $mapper->toArray(source: $event);
+
+        /** @Then the fraction is written */
+        self::assertSame(['name' => 'launch', 'occurredAt' => '2026-02-17T10:30:00.123456+00:00'], $array);
+
+        /** @And the event rebuilt from it holds the same instant */
+        $rebuilt = $mapper->toObject(type: Event::class, source: $array);
+        self::assertTrue($event->occurredAt->equals(other: $rebuilt->occurredAt));
     }
 }

@@ -29,4 +29,14 @@ final class InvalidLocalDate extends InvalidArgumentException
 
         return new InvalidLocalDate(message: sprintf($template, $year, $month, $day));
     }
+
+    /**
+     * Creates an InvalidLocalDate signaling an instant whose date in a timezone is outside the supported range.
+     *
+     * @return InvalidLocalDate The composed exception describing the supported range.
+     */
+    public static function becauseProjectionIsOutOfRange(): InvalidLocalDate
+    {
+        return new InvalidLocalDate(message: 'The projected date falls outside the supported range 0001 to 9999.');
+    }
 }

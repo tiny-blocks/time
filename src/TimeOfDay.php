@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
+use JsonSerializable;
 use TinyBlocks\Time\Exceptions\InvalidTimeOfDay;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -12,11 +13,11 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents a time of day (hour and minute) without date or timezone context.
  * Values range from 00:00 to 23:59.
  */
-final readonly class TimeOfDay implements ValueObject
+final readonly class TimeOfDay implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
-    private const string PATTERN = '/^(?P<hour>\d{2}):(?P<minute>\d{2})(?::(?:[0-5]\d))?$/';
+    private const string PATTERN = '/^(?P<hour>\d{2}):(?P<minute>\d{2})(?::(?:[0-5]\d))?$/D';
 
     private const int MAX_HOUR = 23;
     private const int MAX_MINUTE = 59;
@@ -158,6 +159,16 @@ final readonly class TimeOfDay implements ValueObject
         }
 
         return Duration::fromMinutes(minutes: $difference);
+    }
+
+    /**
+     * Returns the time of day as the structure the mapper writes.
+     *
+     * @return array{hour: int, minute: int} The hour and the minute.
+     */
+    public function jsonSerialize(): array
+    {
+        return ['hour' => $this->hour, 'minute' => $this->minute];
     }
 
     /**
