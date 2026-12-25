@@ -18,8 +18,12 @@ final readonly class Seconds implements ValueObject
     {
     }
 
-    public static function from(int $value): Seconds
+    public static function from(int|float $value): Seconds
     {
+        if (is_float($value)) {
+            throw InvalidSeconds::becauseTotalIsOutOfRange();
+        }
+
         if ($value < self::ZERO) {
             throw InvalidSeconds::becauseIsNegative(value: $value);
         }
@@ -34,7 +38,7 @@ final readonly class Seconds implements ValueObject
 
     public function plus(Seconds $other): Seconds
     {
-        return new Seconds(value: ($this->value + $other->value));
+        return Seconds::from(value: ($this->value + $other->value));
     }
 
     public function minus(Seconds $other): Seconds

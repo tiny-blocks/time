@@ -811,6 +811,25 @@ final class LocalDateTest extends TestCase
         $date->atTime(time: $time, zone: $newYork);
     }
 
+    #[DataProvider('earlyYearsDataProvider')]
+    public function testDateWhenYearHasLeadingZerosThenItIsNotAbbreviated(
+        int $year,
+        string $nextDate,
+        DayOfWeek $dayOfWeek
+    ): void {
+        /** @Given the last date of one of the first years, which PHP could read as an abbreviated year */
+        $date = LocalDate::of(year: $year, month: 12, day: 31);
+
+        /** @When adding one day */
+        $next = $date->plusDays(days: 1);
+
+        /** @Then the result is in the following year */
+        self::assertSame($nextDate, $next->toIso8601());
+
+        /** @And the day of the week is the one of that year */
+        self::assertSame($dayOfWeek, $date->dayOfWeek());
+    }
+
     public function testInstantToLocalDateWhenEastZoneIsAheadThenNextDate(): void
     {
         /** @Given an Instant at 23:30 UTC on 2026-02-17 */
@@ -846,6 +865,46 @@ final class LocalDateTest extends TestCase
 
         /** @When subtracting one year crosses below the minimum year */
         $date->plusYears(years: -1);
+    }
+
+    #[DataProvider('addedDaysOutOfRangeDataProvider')]
+    public function testPlusDaysWhenResultIsOutOfRangeThenInvalidLocalDate(int $days, string $value): void
+    {
+        /** @Given a date */
+        $date = LocalDate::fromString(value: $value);
+
+        /** @Then an exception indicating that the shift is out of range should be thrown */
+        $this->expectException(InvalidLocalDate::class);
+        $this->expectExceptionMessage('The shifted date falls outside the supported range 0001 to 9999.');
+
+        /** @When shifting the date past the supported range */
+        $date->plusDays(days: $days);
+    }
+
+    public function testInstantToLocalDateWhenLastSecondOfRangeThenLastDate(): void
+    {
+        /** @Given an Instant at the last second of the supported range */
+        $instant = Instant::fromString(value: '9999-12-31T23:59:59+00:00');
+
+        /** @When projecting into UTC */
+        $localDate = $instant->toLocalDate(zone: Timezone::utc());
+
+        /** @Then the date is the last supported one */
+        self::assertSame('9999-12-31', $localDate->toIso8601());
+    }
+
+    #[DataProvider('subtractedDaysOutOfRangeDataProvider')]
+    public function testMinusDaysWhenResultIsOutOfRangeThenInvalidLocalDate(int $days, string $value): void
+    {
+        /** @Given a date */
+        $date = LocalDate::fromString(value: $value);
+
+        /** @Then an exception indicating that the shift is out of range should be thrown */
+        $this->expectException(InvalidLocalDate::class);
+        $this->expectExceptionMessage('The shifted date falls outside the supported range 0001 to 9999.');
+
+        /** @When shifting the date past the supported range */
+        $date->minusDays(days: $days);
     }
 
     public function testPlusYearsWhenExceedsMaximumYearThenInvalidLocalDate(): void
@@ -922,6 +981,19 @@ final class LocalDateTest extends TestCase
         self::assertSame('2026-02-28', $shifted->toIso8601());
     }
 
+    public function testMinusYearsWhenArgumentIsIntegerMinThenInvalidLocalDate(): void
+    {
+        /** @Given a date */
+        $date = LocalDate::of(year: 2026, month: 5, day: 23);
+
+        /** @Then an exception indicating that the shift is out of range should be thrown */
+        $this->expectException(InvalidLocalDate::class);
+        $this->expectExceptionMessage('The shifted date falls outside the supported range 0001 to 9999.');
+
+        /** @When subtracting the lowest integer of years */
+        $date->minusYears(years: PHP_INT_MIN);
+    }
+
     public function testPlusDaysWhenFollowedByMinusDaysThenReturnsOriginalDate(): void
     {
         /** @Given a LocalDate */
@@ -957,6 +1029,34 @@ final class LocalDateTest extends TestCase
 
         /** @Then the ISO 8601 string can be parsed back to the same date */
         self::assertSame($localDate->toIso8601(), LocalDate::fromString(value: $localDate->toIso8601())->toIso8601());
+    }
+
+    public function testMinusMonthsWhenArgumentIsIntegerMinThenInvalidLocalDate(): void
+    {
+        /** @Given a date */
+        $date = LocalDate::of(year: 2026, month: 5, day: 23);
+
+        /** @Then an exception indicating that the shift is out of range should be thrown */
+        $this->expectException(InvalidLocalDate::class);
+        $this->expectExceptionMessage('The shifted date falls outside the supported range 0001 to 9999.');
+
+        /** @When subtracting the lowest integer of months */
+        $date->minusMonths(months: PHP_INT_MIN);
+    }
+
+    public function testPlusDaysWhenSpanningTheWholeRangeThenLandsOnTheLastDate(): void
+    {
+        /** @Given the first supported date */
+        $date = LocalDate::of(year: 1, month: 1, day: 1);
+
+        /** @When adding every day of the supported range */
+        $shifted = $date->plusDays(days: 3652058);
+
+        /** @Then the last supported date is returned */
+        self::assertSame('9999-12-31', $shifted->toIso8601());
+
+        /** @And subtracting the same days returns to the first */
+        self::assertSame('0001-01-01', $shifted->minusDays(days: 3652058)->toIso8601());
     }
 
     public function testPlusMonthsWhenFollowedByMinusMonthsThenIsNotAssociative(): void
@@ -1142,6 +1242,16 @@ final class LocalDateTest extends TestCase
         self::assertSame('2026-11-01T05:30:00+00:00', $ambiguous->toIso8601());
     }
 
+    public static function earlyYearsDataProvider(): array
+    {
+        return [
+            'Year 0001' => ['year' => 1, 'nextDate' => '0002-01-01', 'dayOfWeek' => DayOfWeek::Monday],
+            'Year 0069' => ['year' => 69, 'nextDate' => '0070-01-01', 'dayOfWeek' => DayOfWeek::Tuesday],
+            'Year 0100' => ['year' => 100, 'nextDate' => '0101-01-01', 'dayOfWeek' => DayOfWeek::Friday],
+            'Year 0101' => ['year' => 101, 'nextDate' => '0102-01-01', 'dayOfWeek' => DayOfWeek::Saturday]
+        ];
+    }
+
     public static function civilDateTimeDataProvider(): array
     {
         return [
@@ -1276,6 +1386,8 @@ final class LocalDateTest extends TestCase
             'Invalid day for month'            => ['value' => '2026-02-30'],
             'Wrong separator'                  => ['value' => '2026/05/23'],
             'Missing separators'               => ['value' => '20260523'],
+            'Year zero'                        => ['value' => '0000-01-01'],
+            'Trailing newline'                 => ['value' => "2026-05-23\n"],
             'Single-digit month'               => ['value' => '2026-5-23'],
             'Single-digit day'                 => ['value' => '2026-05-3'],
             'Full datetime string'             => ['value' => '2026-05-23T00:00:00+00:00'],
@@ -1420,6 +1532,27 @@ final class LocalDateTest extends TestCase
                 'zone'     => 'Europe/Berlin',
                 'expected' => '9998-10-25T00:30:00+00:00'
             ]
+        ];
+    }
+
+    public static function addedDaysOutOfRangeDataProvider(): array
+    {
+        return [
+            'Lowest integer'               => ['days' => PHP_INT_MIN, 'value' => '2026-05-23'],
+            'Highest integer'              => ['days' => PHP_INT_MAX, 'value' => '2026-05-23'],
+            'Ten thousand years'           => ['days' => 3652500, 'value' => '2026-05-23'],
+            'Day before the first date'    => ['days' => -1, 'value' => '0001-01-01'],
+            'Next day after the last date' => ['days' => 1, 'value' => '9999-12-31']
+        ];
+    }
+
+    public static function subtractedDaysOutOfRangeDataProvider(): array
+    {
+        return [
+            'Lowest integer'               => ['days' => PHP_INT_MIN, 'value' => '2026-05-23'],
+            'Highest integer'              => ['days' => PHP_INT_MAX, 'value' => '2026-05-23'],
+            'Day before the first date'    => ['days' => 1, 'value' => '0001-01-01'],
+            'Next day after the last date' => ['days' => -1, 'value' => '9999-12-31']
         ];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
+use JsonSerializable;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -15,7 +16,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * through {@see Stopwatch}. The {@see Elapsed::fromNanoseconds} factory exists for callers that
  * already hold a precomputed delta.</p>
  */
-final readonly class Elapsed implements ValueObject
+final readonly class Elapsed implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
@@ -34,6 +35,16 @@ final readonly class Elapsed implements ValueObject
     public static function fromNanoseconds(int $nanoseconds): Elapsed
     {
         return new Elapsed(nanoseconds: $nanoseconds);
+    }
+
+    /**
+     * Returns the elapsed interval as a JSON number.
+     *
+     * @return int The elapsed interval in nanoseconds, the number the mapper writes.
+     */
+    public function jsonSerialize(): int
+    {
+        return $this->nanoseconds;
     }
 
     /**

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
 use TinyBlocks\Time\Timezone;
+use TinyBlocks\Time\Timezones;
 
 final class TimezoneTest extends TestCase
 {
@@ -18,6 +21,29 @@ final class TimezoneTest extends TestCase
 
         /** @Then the value should be UTC */
         self::assertSame('UTC', $timezone->value);
+    }
+
+    public function testEqualsWhenAliasThenIsFalse(): void
+    {
+        /** @Given an identifier the database keeps for backward compatibility */
+        $alias = Timezone::from(identifier: 'Asia/Calcutta');
+
+        /** @And its current name */
+        $current = Timezone::from(identifier: 'Asia/Kolkata');
+
+        /** @When comparing the two by value */
+        $areEqual = $alias->equals(other: $current);
+
+        /** @Then they are two different identifiers */
+        self::assertFalse($areEqual);
+        self::assertNotSame($alias->hashCode(), $current->hashCode());
+
+        /** @And both have the same offset */
+        $moment = new DateTimeImmutable('2026-07-01T00:00:00+00:00');
+        self::assertSame(
+            $current->toDateTimeZone()->getOffset($moment),
+            $alias->toDateTimeZone()->getOffset($moment)
+        );
     }
 
     public function testUtcWhenToStringThenReturnsUtc(): void
@@ -93,6 +119,54 @@ final class TimezoneTest extends TestCase
         Timezone::from(identifier: $identifier);
     }
 
+    public function testToDateTimeZoneWhenInvokedTwiceThenSameInstance(): void
+    {
+        /** @Given a Timezone */
+        $timezone = Timezone::from(identifier: 'America/Sao_Paulo');
+
+        /** @And another Timezone of the same identifier */
+        $sameTimezone = Timezone::from(identifier: 'America/Sao_Paulo');
+
+        /** @When invoked twice */
+        $first = $timezone->toDateTimeZone();
+        $second = $sameTimezone->toDateTimeZone();
+
+        /** @Then the zone is built once */
+        self::assertSame($first, $second);
+    }
+
+    public function testFromWhenIdentifierIsListedByPhpThenItIsAccepted(): void
+    {
+        /** @Given every identifier PHP lists, current and backward compatible */
+        $identifiers = DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC);
+
+        /** @When creating a Timezone from each */
+        $timezones = Timezones::fromStrings(...$identifiers);
+
+        /** @Then all of them are accepted and kept as given */
+        self::assertSame($identifiers, $timezones->toStrings());
+    }
+
+    public function testEqualsWhenOnlyOneWasConvertedThenStateIsUnchanged(): void
+    {
+        /** @Given a Timezone that is never converted */
+        $untouched = Timezone::from(identifier: 'Europe/Lisbon');
+
+        /** @And another Timezone of the same identifier */
+        $timezone = Timezone::from(identifier: 'Europe/Lisbon');
+
+        /** @And the second was converted to a DateTimeZone */
+        $timezone->toDateTimeZone();
+
+        /** @When comparing the two by value */
+        $areEqual = $timezone->equals(other: $untouched);
+
+        /** @Then both are still equal, with the same hash code and the same serialized form */
+        self::assertTrue($areEqual);
+        self::assertSame($untouched->hashCode(), $timezone->hashCode());
+        self::assertSame(serialize($untouched), serialize($timezone));
+    }
+
     #[DataProvider('validIdentifiersDataProvider')]
     public function testFromWhenValidIdentifierThenDateTimeZoneNameMatches(string $identifier): void
     {
@@ -106,11 +180,39 @@ final class TimezoneTest extends TestCase
         self::assertSame($identifier, $dateTimeZone->getName());
     }
 
+    #[DataProvider('seasonalIdentifiersDataProvider')]
+    public function testToDateTimeZoneWhenIdentifierReadsAsAbbreviationThenSummerTimeIsKept(
+        string $identifier,
+        string $expectedName,
+        int $expectedSummerOffset
+    ): void {
+        /** @Given an identifier PHP reads as an abbreviation without daylight saving time */
+        $timezone = Timezone::from(identifier: $identifier);
+
+        /** @When converting to DateTimeZone */
+        $dateTimeZone = $timezone->toDateTimeZone();
+
+        /** @Then the zone is the one the database links the identifier to */
+        self::assertSame($expectedName, $dateTimeZone->getName());
+
+        /** @And it has the daylight saving offset in July */
+        $july = new DateTimeImmutable('2026-07-01T00:00:00+00:00');
+        self::assertSame($expectedSummerOffset, $dateTimeZone->getOffset($july));
+
+        /** @And the identifier is kept as given */
+        self::assertSame($identifier, $timezone->value);
+    }
+
     public static function validIdentifiersDataProvider(): array
     {
         return [
             'UTC'               => ['identifier' => 'UTC'],
+            'GMT'               => ['identifier' => 'GMT'],
+            'EST5EDT'           => ['identifier' => 'EST5EDT'],
+            'Etc/UTC'           => ['identifier' => 'Etc/UTC'],
             'Asia/Tokyo'        => ['identifier' => 'Asia/Tokyo'],
+            'US/Eastern'        => ['identifier' => 'US/Eastern'],
+            'Asia/Calcutta'     => ['identifier' => 'Asia/Calcutta'],
             'Asia/Kolkata'      => ['identifier' => 'Asia/Kolkata'],
             'Europe/London'     => ['identifier' => 'Europe/London'],
             'Pacific/Auckland'  => ['identifier' => 'Pacific/Auckland'],
@@ -126,9 +228,20 @@ final class TimezoneTest extends TestCase
             'Spaces'         => ['identifier' => 'America/ New_York'],
             'Partial'        => ['identifier' => 'America/'],
             'Plain text'     => ['identifier' => 'Invalid/Timezone'],
-            'Abbreviation'   => ['identifier' => 'EST'],
+            'Lowercase'      => ['identifier' => 'america/sao_paulo'],
+            'Abbreviation'   => ['identifier' => 'PDT'],
             'Empty string'   => ['identifier' => ''],
             'Numeric offset' => ['identifier' => '+00:00']
+        ];
+    }
+
+    public static function seasonalIdentifiersDataProvider(): array
+    {
+        return [
+            'CET' => ['identifier' => 'CET', 'expectedName' => 'Europe/Brussels', 'expectedSummerOffset' => 7200],
+            'EET' => ['identifier' => 'EET', 'expectedName' => 'Europe/Athens', 'expectedSummerOffset' => 10800],
+            'MET' => ['identifier' => 'MET', 'expectedName' => 'Europe/Brussels', 'expectedSummerOffset' => 7200],
+            'WET' => ['identifier' => 'WET', 'expectedName' => 'Europe/Lisbon', 'expectedSummerOffset' => 3600]
         ];
     }
 }

@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
+use JsonSerializable;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Internal\CalendarDay;
 use TinyBlocks\Time\Internal\CivilMoment;
+use TinyBlocks\Time\Internal\CivilSeconds;
 use TinyBlocks\Time\Internal\IsoDate;
+use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -21,17 +24,19 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * depends on the date alone. The state is the canonical text rather than a date-time object for
  * both reasons: structural equality compares a property that is not itself a value object by
  * identity, and a date-time object parsed from a date carries the wall clock of the moment it was
- * parsed, which made two instances of the same date order as if one preceded the other.</p>
+ * parsed, which made two instances of the same date order as if one preceded the other. The text has a fixed
+ * width, so ordering two dates compares the texts and parses neither.</p>
  */
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
-final readonly class LocalDate implements ValueObject
+final readonly class LocalDate implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
     private const int MAX_YEAR = 9999;
     private const int MIN_YEAR = 1;
     private const string DATE_FORMAT = 'Y-m-d';
-    private const string DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}$/';
+    private const string DATE_PATTERN = '/^(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})$/D';
+    private const int SECONDS_PER_MINUTE = 60;
 
     private function __construct(private string $canonical)
     {
@@ -54,7 +59,7 @@ final readonly class LocalDate implements ValueObject
 
         $template = '%04d-%02d-%02d';
 
-        return LocalDate::fromString(value: sprintf($template, $year, $month, $day));
+        return new LocalDate(canonical: sprintf($template, $year, $month, $day));
     }
 
     /**
@@ -75,22 +80,19 @@ final readonly class LocalDate implements ValueObject
      *
      * @param string $value A date string in YYYY-MM-DD format (e.g. "2026-05-23").
      * @return LocalDate The created local date.
-     * @throws InvalidLocalDate If the string is malformed or encodes an invalid date.
+     * @throws InvalidLocalDate If the string is malformed or encodes a date that does not exist or falls outside
+     *                          the range 0001 to 9999.
      */
     public static function fromString(string $value): LocalDate
     {
-        if (preg_match(self::DATE_PATTERN, $value) !== 1) {
+        $isCalendarDate = preg_match(self::DATE_PATTERN, $value, $matches) === 1
+            && checkdate((int)$matches['month'], (int)$matches['day'], (int)$matches['year']);
+
+        if (!$isCalendarDate) {
             throw InvalidLocalDate::becauseValueIsInvalid(value: $value);
         }
 
-        $utc = Timezone::utc()->toDateTimeZone();
-        $parsed = DateTimeImmutable::createFromFormat(self::DATE_FORMAT, $value, $utc);
-
-        if ($parsed === false || DateTimeImmutable::getLastErrors() !== false) {
-            throw InvalidLocalDate::becauseValueIsInvalid(value: $value);
-        }
-
-        return new LocalDate(canonical: IsoDate::canonicalize(datetime: $parsed));
+        return new LocalDate(canonical: $value);
     }
 
     /**
@@ -100,7 +102,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function year(): int
     {
-        return (int)IsoDate::restore(canonical: $this->canonical)->format('Y');
+        return (int)$this->canonical;
     }
 
     /**
@@ -110,7 +112,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function month(): int
     {
-        return (int)IsoDate::restore(canonical: $this->canonical)->format('n');
+        return (int)substr($this->canonical, 5);
     }
 
     /**
@@ -132,10 +134,9 @@ final readonly class LocalDate implements ValueObject
      */
     public function atTime(TimeOfDay $time, Timezone $zone): Instant
     {
-        $template = '%s %02d:%02d:00';
-        $civil = sprintf($template, $this->toIso8601(), $time->hour, $time->minute);
-
-        $moment = CivilMoment::from(zone: $zone->toDateTimeZone(), civil: $civil);
+        $midnight = CivilSeconds::of(canonical: $this->canonical);
+        $civilSeconds = ($midnight + ($time->toMinutesSinceMidnight() * self::SECONDS_PER_MINUTE));
+        $moment = CivilMoment::from(zone: $zone->toDateTimeZone(), civilSeconds: $civilSeconds);
 
         return Instant::fromUnixSeconds(seconds: $moment->toEarliestUnixSeconds());
     }
@@ -148,7 +149,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function isAfter(LocalDate $other): bool
     {
-        return IsoDate::restore(canonical: $this->canonical) > IsoDate::restore(canonical: $other->canonical);
+        return $this->canonical > $other->canonical;
     }
 
     /**
@@ -159,7 +160,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function isBefore(LocalDate $other): bool
     {
-        return IsoDate::restore(canonical: $this->canonical) < IsoDate::restore(canonical: $other->canonical);
+        return $this->canonical < $other->canonical;
     }
 
     /**
@@ -169,13 +170,11 @@ final readonly class LocalDate implements ValueObject
      *
      * @param int $days The number of days to add (may be negative).
      * @return LocalDate A new LocalDate shifted forward by the given count.
+     * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function plusDays(int $days): LocalDate
     {
-        $template = '%+d days';
-        $modified = IsoDate::restore(canonical: $this->canonical)->modify(sprintf($template, $days));
-
-        return new LocalDate(canonical: IsoDate::canonicalize(datetime: $modified));
+        return new LocalDate(canonical: IsoDate::shift(days: $days, canonical: $this->canonical));
     }
 
     /**
@@ -185,7 +184,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function dayOfWeek(): DayOfWeek
     {
-        return DayOfWeek::from((int)IsoDate::restore(canonical: $this->canonical)->format('N'));
+        return DayOfWeek::from((int)gmdate('N', CivilSeconds::of(canonical: $this->canonical)));
     }
 
     /**
@@ -195,13 +194,11 @@ final readonly class LocalDate implements ValueObject
      *
      * @param int $days The number of days to subtract (may be negative).
      * @return LocalDate A new LocalDate shifted backward by the given count.
+     * @throws InvalidLocalDate If the resulting date falls outside the range 0001 to 9999.
      */
     public function minusDays(int $days): LocalDate
     {
-        $template = '%+d days';
-        $modified = IsoDate::restore(canonical: $this->canonical)->modify(sprintf($template, -$days));
-
-        return new LocalDate(canonical: IsoDate::canonicalize(datetime: $modified));
+        return $this->plusDays(days: OppositeCount::of(count: $days));
     }
 
     /**
@@ -216,17 +213,19 @@ final readonly class LocalDate implements ValueObject
      */
     public function plusYears(int $years): LocalDate
     {
-        $lowestShift = (self::MIN_YEAR - $this->year());
-        $highestShift = (self::MAX_YEAR - $this->year());
+        $year = $this->year();
+        $lowestShift = (self::MIN_YEAR - $year);
+        $highestShift = (self::MAX_YEAR - $year);
 
         if ($years < $lowestShift || $years > $highestShift) {
             throw InvalidLocalDate::becauseShiftIsOutOfRange();
         }
 
-        $targetYear = ($this->year() + $years);
-        $clampedDay = CalendarDay::clamp(year: $targetYear, month: $this->month(), day: $this->dayOfMonth());
+        $month = $this->month();
+        $targetYear = ($year + $years);
+        $clampedDay = CalendarDay::clamp(year: $targetYear, month: $month, day: $this->dayOfMonth());
 
-        return LocalDate::of(year: $targetYear, month: $this->month(), day: $clampedDay);
+        return LocalDate::of(year: $targetYear, month: $month, day: $clampedDay);
     }
 
     /**
@@ -246,7 +245,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function dayOfMonth(): int
     {
-        return (int)IsoDate::restore(canonical: $this->canonical)->format('j');
+        return (int)substr($this->canonical, 8);
     }
 
     /**
@@ -261,7 +260,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function minusYears(int $years): LocalDate
     {
-        return $this->plusYears(years: -$years);
+        return $this->plusYears(years: OppositeCount::of(count: $years));
     }
 
     /**
@@ -315,7 +314,17 @@ final readonly class LocalDate implements ValueObject
      */
     public function minusMonths(int $months): LocalDate
     {
-        return $this->plusMonths(months: -$months);
+        return $this->plusMonths(months: OppositeCount::of(count: $months));
+    }
+
+    /**
+     * Returns the date as a JSON string, the text of {@see LocalDate::toIso8601()}.
+     *
+     * @return string The date in YYYY-MM-DD format, the text the mapper writes.
+     */
+    public function jsonSerialize(): string
+    {
+        return $this->toIso8601();
     }
 
     /**
@@ -326,7 +335,7 @@ final readonly class LocalDate implements ValueObject
      */
     public function isAfterOrEqual(LocalDate $other): bool
     {
-        return IsoDate::restore(canonical: $this->canonical) >= IsoDate::restore(canonical: $other->canonical);
+        return $this->canonical >= $other->canonical;
     }
 
     /**
@@ -337,6 +346,6 @@ final readonly class LocalDate implements ValueObject
      */
     public function isBeforeOrEqual(LocalDate $other): bool
     {
-        return IsoDate::restore(canonical: $this->canonical) <= IsoDate::restore(canonical: $other->canonical);
+        return $this->canonical <= $other->canonical;
     }
 }

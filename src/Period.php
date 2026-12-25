@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
+use JsonSerializable;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidPeriod;
+use TinyBlocks\Time\Exceptions\InvalidSeconds;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -13,7 +15,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents a half-open time interval [from, to) between two UTC instants.
  * The start is inclusive and the end is exclusive.
  */
-final readonly class Period implements ValueObject
+final readonly class Period implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
@@ -71,7 +73,8 @@ final readonly class Period implements ValueObject
     /**
      * Returns the Duration of this period.
      *
-     * @return Duration The time elapsed from start to end.
+     * @return Duration The time elapsed from start to end, in whole seconds.
+     * @throws InvalidSeconds If the period exceeds the highest number of seconds an integer holds.
      */
     public function duration(): Duration
     {
@@ -89,5 +92,15 @@ final readonly class Period implements ValueObject
     {
         return $this->from->isBefore(other: $other->to)
             && $other->from->isBefore(other: $this->to);
+    }
+
+    /**
+     * Returns the period as the structure the mapper writes.
+     *
+     * @return array{from: Instant, to: Instant} The bounds, each written as in {@see Instant::jsonSerialize()}.
+     */
+    public function jsonSerialize(): array
+    {
+        return ['from' => $this->from, 'to' => $this->to];
     }
 }

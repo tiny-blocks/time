@@ -17,12 +17,17 @@
         - [Comparing instants](#comparing-instants)
         - [Emitting with sub-second precision](#emitting-with-sub-second-precision)
         - [Serializing with the mapper](#serializing-with-the-mapper)
+        - [Keeping microseconds in the mapper](#keeping-microseconds-in-the-mapper)
     + [Duration](#duration)
         - [Creating durations](#creating-durations)
         - [Arithmetic](#arithmetic)
         - [Division](#division)
         - [Comparing durations](#comparing-durations)
         - [Converting to other units](#converting-to-other-units)
+    + [WallClock](#wallclock)
+        - [Reading the current moment](#reading-the-current-moment)
+        - [Fixing the current moment](#fixing-the-current-moment)
+        - [Adapting a PSR-20 clock](#adapting-a-psr-20-clock)
     + [MonotonicClock](#monotonicclock)
         - [Reading the current nanoseconds](#reading-the-current-nanoseconds)
         - [Measuring an elapsed window](#measuring-an-elapsed-window)
@@ -62,6 +67,7 @@
     + [Timezone](#timezone)
         - [Creating from an identifier](#creating-from-an-identifier)
         - [Creating a UTC timezone](#creating-a-utc-timezone)
+        - [Using an alias](#using-an-alias)
         - [Converting to DateTimeZone](#converting-to-datetimezone)
     + [Timezones](#timezones)
         - [Creating from objects](#creating-from-objects)
@@ -75,6 +81,7 @@
         - [Checking equality](#checking-equality)
         - [Checking equality across factories](#checking-equality-across-factories)
         - [Checking equality of a nested value object](#checking-equality-of-a-nested-value-object)
+    + [JSON](#json)
 * [License](#license)
 * [Contributing](#contributing)
 
@@ -148,6 +155,22 @@ $instant = Instant::fromString(value: '2026-02-17T10:30:00Z');
 
 $instant->toIso8601();     # 2026-02-17T10:30:00+00:00
 $instant->toUnixSeconds(); # 1771324200
+```
+
+The hours of the offset go up to 23 and the minutes up to 59, as in RFC 3339. Any other offset raises `InvalidInstant`.
+A fraction may have more than six digits. The digits after the microsecond are dropped, never rounded.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Precision;
+
+$instant = Instant::fromString(value: '2026-02-17T10:30:00.123456789Z');
+
+$instant->toIso8601(precision: Precision::Microseconds); # 2026-02-17T10:30:00.123456+00:00
 ```
 
 #### Creating from a database timestamp
@@ -328,6 +351,9 @@ The result is always non-negative regardless of direction:
 $end->durationUntil(other: $start)->toSeconds(); # 5400
 ```
 
+A `Duration` counts whole seconds, so an unfinished second is not counted. From `10:00:00.900000` to `10:00:01.100000`
+the result is zero seconds.
+
 #### Comparing instants
 
 Provides strict temporal ordering between two `Instant` instances.
@@ -399,6 +425,44 @@ $event = $mapper->toObject(type: Event::class, source: ['occurredAt' => '2026-02
 $mapper->toArray(source: $event); # ['occurredAt' => '2026-02-17T10:30:00+00:00', 'name' => 'launch']
 ```
 
+#### Keeping microseconds in the mapper
+
+The written form drops the fraction of a second. When the fraction matters, register a codec for `Instant` on the
+mapper. It takes the place of the default form for that mapper only.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Codec;
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Precision;
+
+final readonly class Measurement
+{
+    public function __construct(public Instant $takenAt, public string $sensor)
+    {
+    }
+}
+
+$mapper = Mapper::create()->withMapping(
+    type: Instant::class,
+    mapping: Codec::from(
+        decode: static fn(string $value): Instant => Instant::fromString(value: $value),
+        encode: static fn(Instant $instant): string => $instant->toIso8601(precision: Precision::Microseconds)
+    )
+);
+
+$measurement = $mapper->toObject(
+    type: Measurement::class,
+    source: ['takenAt' => '2026-02-17T10:30:00.123456+00:00', 'sensor' => 'north']
+);
+
+$mapper->toArray(source: $measurement); # ['takenAt' => '2026-02-17T10:30:00.123456+00:00', 'sensor' => 'north']
+```
+
 ### Duration
 
 A `Duration` represents an immutable, unsigned quantity of time measured in seconds. It has no reference point on the
@@ -447,6 +511,8 @@ Subtraction that would produce a negative result throws an exception:
 ```php
 $fifteenMinutes->minus(other: $thirtyMinutes); # throws InvalidSeconds
 ```
+
+A total above the highest integer throws `InvalidSeconds` as well, from the factories and from `plus`.
 
 #### Division
 
@@ -506,6 +572,81 @@ $duration->toSeconds(); # 5400
 $duration->toMinutes(); # 90
 $duration->toHours();   # 1
 $duration->toDays();    # 0
+```
+
+### WallClock
+
+A `WallClock` is a source of the current moment. Code that receives one, instead of calling `Instant::now()`, can run at
+any chosen moment, in a test for example.
+
+#### Reading the current moment
+
+`SystemWallClock` reads the clock of the operating system.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\SystemWallClock;
+
+$clock = new SystemWallClock();
+
+$clock->now()->toIso8601(); # 2026-02-17T10:30:00+00:00
+```
+
+#### Fixing the current moment
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\WallClock;
+
+final readonly class FixedWallClock implements WallClock
+{
+    public function __construct(private Instant $moment)
+    {
+    }
+
+    public function now(): Instant
+    {
+        return $this->moment;
+    }
+}
+
+$clock = new FixedWallClock(moment: Instant::fromString(value: '2026-02-17T10:30:00+00:00'));
+
+$clock->now()->toIso8601(); # 2026-02-17T10:30:00+00:00
+```
+
+#### Adapting a PSR-20 clock
+
+The `now()` of PSR-20 returns a `DateTimeImmutable`, so one class cannot implement both contracts. A small adapter turns
+any PSR-20 clock into a `WallClock`. It needs the `psr/clock` package, which this library does not require.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Psr\Clock\ClockInterface;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\WallClock;
+
+final readonly class PsrWallClock implements WallClock
+{
+    public function __construct(private ClockInterface $clock)
+    {
+    }
+
+    public function now(): Instant
+    {
+        return Instant::fromString(value: $this->clock->now()->format('Y-m-d\TH:i:s.uP'));
+    }
+}
 ```
 
 ### MonotonicClock
@@ -653,7 +794,7 @@ $period->to->toIso8601();   # 2026-02-17T11:00:00+00:00
 The start must be strictly before the end:
 
 ```php
-Period::from(from: $later, to: $earlier); # throws InvalidPeriod
+Period::from(from: $period->to, to: $period->from); # throws InvalidPeriod
 ```
 
 #### Creating from a start and duration
@@ -692,7 +833,14 @@ The check is inclusive at the start and exclusive at the end:
 
 declare(strict_types=1);
 
+use TinyBlocks\Time\Duration;
 use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Period;
+
+$period = Period::startingAt(
+    from: Instant::fromString(value: '2026-02-17T10:00:00+00:00'),
+    duration: Duration::fromMinutes(minutes: 90)
+);
 
 $period->contains(instant: Instant::fromString(value: '2026-02-17T10:00:00+00:00')); # true (start, inclusive)
 $period->contains(instant: Instant::fromString(value: '2026-02-17T10:30:00+00:00')); # true (middle)
@@ -1106,6 +1254,8 @@ $date->plusDays(days: 10)->toIso8601();  # 2026-06-02
 $date->minusDays(days: 30)->toIso8601(); # 2026-04-23
 ```
 
+A shift by days, months, or years that would leave the range `0001–9999` raises `InvalidLocalDate`.
+
 #### Month and year arithmetic
 
 Shifts the year and month, then clamps the day to the last valid day of the target month. A negative count shifts in the
@@ -1193,6 +1343,28 @@ $timezone = Timezone::utc();
 $timezone->value; # UTC
 ```
 
+#### Using an alias
+
+The IANA database keeps the former names of a timezone, such as `Asia/Calcutta`, for backward compatibility. They are
+accepted and kept as given. An alias has the offsets of its current name, but it is a different identifier, so the two
+are not equal, and the lookups of `Timezones` do not find one by the other.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Timezone;
+
+$alias = Timezone::from(identifier: 'Asia/Calcutta');
+$current = Timezone::from(identifier: 'Asia/Kolkata');
+
+$alias->value;                   # Asia/Calcutta
+$alias->equals(other: $current); # false
+```
+
+An offset such as `+03:00`, an abbreviation such as `PDT`, and an identifier in another case raise `InvalidTimezone`.
+
 #### Converting to DateTimeZone
 
 ```php
@@ -1207,6 +1379,10 @@ $dateTimeZone = $timezone->toDateTimeZone();
 
 $dateTimeZone->getName(); # Asia/Tokyo
 ```
+
+PHP reads `CET`, `EET`, `MET`, and `WET` as abbreviations without daylight saving time. For these four, the
+`DateTimeZone` carries the name the IANA database links them to, such as `Europe/Brussels` for `CET`, which has the
+right offset all year.
 
 ### Timezones
 
@@ -1380,6 +1556,43 @@ $period = Period::from(from: $from, to: $to);
 $samePeriod = Period::from(from: $sameFrom, to: $to);
 
 $period->equals(other: $samePeriod); # true, the comparison walks into each Instant
+```
+
+### JSON
+
+Every value of this library works with `json_encode`, in the same form `tiny-blocks/mapper` writes.
+
+| Type        | JSON                                  | Example                                           |
+|-------------|---------------------------------------|---------------------------------------------------|
+| `Instant`   | ISO 8601 string in UTC, in seconds    | `"2026-02-17T10:30:00+00:00"`                     |
+| `LocalDate` | `YYYY-MM-DD` string                   | `"2026-02-17"`                                    |
+| `TimeOfDay` | Object with the hour and the minute   | `{"hour":10,"minute":30}`                         |
+| `Timezone`  | IANA identifier                       | `"America/Sao_Paulo"`                             |
+| `Timezones` | Object with the list of identifiers   | `{"timezones":["UTC","Asia/Tokyo"]}`              |
+| `Period`    | Object with the two instants          | `{"from":"2026-02-17T10:00:00+00:00","to":"..."}` |
+| `Duration`  | Number of seconds                     | `1800`                                            |
+| `Elapsed`   | Number of nanoseconds                 | `1500000`                                         |
+| `DayOfWeek` | ISO 8601 number, from 1 (Monday) to 7 | `2`                                               |
+
+An `Instant` is written in seconds, as `toIso8601()` does by default. To send the fraction, encode the text of
+`toIso8601(precision: Precision::Microseconds)` instead.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Precision;
+
+$startsAt = Instant::fromString(value: '2026-02-17T10:30:00.250000+00:00');
+
+json_encode(['startsAt' => $startsAt, 'duration' => Duration::fromMinutes(minutes: 30)]);
+# {"startsAt":"2026-02-17T10:30:00+00:00","duration":1800}
+
+json_encode(['startsAt' => $startsAt->toIso8601(precision: Precision::Microseconds)]);
+# {"startsAt":"2026-02-17T10:30:00.250000+00:00"}
 ```
 
 ## License

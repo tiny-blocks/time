@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\Exceptions\InvalidTimeOfDay;
 use TinyBlocks\Time\Instant;
@@ -458,6 +459,18 @@ final class TimeOfDayTest extends TestCase
         self::assertSame(0, $time->minute);
     }
 
+    #[DataProvider('newlineEndedTimesDataProvider')]
+    public function testFromStringWhenEndsWithNewlineThenThrowsInvalidTimeOfDay(string $value): void
+    {
+        /** @Given a time followed by a newline */
+        /** @Then an exception indicating that the format is invalid should be thrown */
+        $this->expectException(InvalidTimeOfDay::class);
+        $this->expectExceptionMessage('must be in HH:MM format.');
+
+        /** @When creating a TimeOfDay from it */
+        TimeOfDay::fromString(value: $value);
+    }
+
     public function testFromStringWhenFormatIsInvalidThenThrowsInvalidTimeOfDay(): void
     {
         /** @Then an exception indicating that the format is invalid should be thrown */
@@ -569,5 +582,13 @@ final class TimeOfDayTest extends TestCase
 
         /** @When parsing a string with a prefix before a valid HH:MM pattern */
         TimeOfDay::fromString(value: 'abc08:30');
+    }
+
+    public static function newlineEndedTimesDataProvider(): array
+    {
+        return [
+            'With seconds'    => ['value' => "10:30:15\n"],
+            'Without seconds' => ['value' => "10:30\n"]
+        ];
     }
 }

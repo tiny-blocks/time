@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
+use JsonSerializable;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
+use TinyBlocks\Time\Exceptions\InvalidSeconds;
 use TinyBlocks\Time\Internal\IsoMoment;
+use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Time\Internal\TextDecoder;
-use TinyBlocks\Time\Internal\ZonedShift;
+use TinyBlocks\Time\Internal\ZonedMoment;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -21,22 +24,17 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * canonical UTC text at microsecond precision rather than a date-time object, because structural
  * equality compares a property that is not itself a value object by identity: an instance holding a
  * date-time object would never equal another holding the same moment, and neither would any value
- * object that wraps one.</p>
+ * object that wraps one. The canonical text also has a fixed width from the year 0000 on, so ordering two
+ * instants compares the texts and parses neither.</p>
  *
  * <p>The latest supported moment is 9999-12-31T23:59:59.999999+00:00, because a later year does not fit the
  * four digits of the canonical text. The earliest is the lowest Unix timestamp an integer holds. An operation
  * that would leave this range throws instead of returning an Instant that cannot be read back.</p>
  */
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
-final readonly class Instant implements ValueObject
+final readonly class Instant implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
-
-    private const string OFFSET_FORMAT = 'P';
-    private const string ISO8601_FORMAT = 'Y-m-d\TH:i:sP';
-    private const string ISO8601_MICRO_FORMAT = 'Y-m-d\TH:i:s.uP';
-    private const string ISO8601_DATETIME_FORMAT = 'Y-m-d\TH:i:s';
-    private const string FRACTIONAL_SECONDS_FORMAT = 'u';
 
     private function __construct(private string $canonical)
     {
@@ -49,14 +47,16 @@ final readonly class Instant implements ValueObject
      */
     public static function now(): Instant
     {
-        $utc = Timezone::utc()->toDateTimeZone();
-        $datetime = new DateTimeImmutable(timezone: $utc);
-
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $datetime));
+        return new Instant(canonical: IsoMoment::canonicalize(datetime: new DateTimeImmutable()));
     }
 
     /**
      * Creates an Instant from a date-time string.
+     *
+     * <p>Two formats are read: the RFC 3339 format with an explicit offset, <code>Z</code> or from
+     * <code>-23:59</code> to <code>+23:59</code>, and the database format without an offset, read in UTC. A
+     * fraction of a second may have any number of digits. The ones after the sixth are discarded, never
+     * rounded.</p>
      *
      * @param string $value A date-time string in a supported format (e.g. 2026-02-17T10:30:00+00:00).
      * @return Instant The created Instant, normalized to UTC.
@@ -79,10 +79,7 @@ final readonly class Instant implements ValueObject
      */
     public static function fromUnixSeconds(int $seconds): Instant
     {
-        $template = '@%d';
-        $datetime = new DateTimeImmutable(datetime: sprintf($template, $seconds));
-
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $datetime));
+        return new Instant(canonical: IsoMoment::compose(seconds: $seconds, microseconds: 0));
     }
 
     /**
@@ -94,9 +91,9 @@ final readonly class Instant implements ValueObject
      */
     public function plus(Duration $duration): Instant
     {
-        $shifted = IsoMoment::shift(seconds: $duration->toSeconds(), datetime: $this->toDateTimeImmutable());
-
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $shifted));
+        return new Instant(
+            canonical: IsoMoment::shift(seconds: $duration->toSeconds(), canonical: $this->canonical)
+        );
     }
 
     /**
@@ -108,9 +105,9 @@ final readonly class Instant implements ValueObject
      */
     public function minus(Duration $duration): Instant
     {
-        $shifted = IsoMoment::shift(seconds: -$duration->toSeconds(), datetime: $this->toDateTimeImmutable());
-
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $shifted));
+        return new Instant(
+            canonical: IsoMoment::shift(seconds: -$duration->toSeconds(), canonical: $this->canonical)
+        );
     }
 
     /**
@@ -121,7 +118,7 @@ final readonly class Instant implements ValueObject
      */
     public function isAfter(Instant $other): bool
     {
-        return $this->toDateTimeImmutable() > $other->toDateTimeImmutable();
+        return IsoMoment::compare(left: $this->canonical, right: $other->canonical) > 0;
     }
 
     /**
@@ -132,7 +129,7 @@ final readonly class Instant implements ValueObject
      */
     public function isBefore(Instant $other): bool
     {
-        return $this->toDateTimeImmutable() < $other->toDateTimeImmutable();
+        return IsoMoment::compare(left: $this->canonical, right: $other->canonical) < 0;
     }
 
     /**
@@ -156,11 +153,9 @@ final readonly class Instant implements ValueObject
     public function plusYears(int $years, ?Timezone $zone = null): Instant
     {
         $timezone = ($zone ?? Timezone::utc());
-        $datetime = $this->toDateTimeImmutable();
-        $shiftedDate = $this->toLocalDate(zone: $timezone)->plusYears(years: $years);
-        $recomposed = ZonedShift::recompose(zone: $timezone, original: $datetime, shiftedDate: $shiftedDate);
+        $moment = ZonedMoment::from(zone: $timezone->toDateTimeZone(), canonical: $this->canonical);
 
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $recomposed));
+        return new Instant(canonical: $moment->movedTo(date: $moment->date()->plusYears(years: $years)));
     }
 
     /**
@@ -186,18 +181,10 @@ final readonly class Instant implements ValueObject
      */
     public function toIso8601(Precision $precision = Precision::Seconds): string
     {
-        $template = '%s.%s%s';
-        $datetime = $this->toDateTimeImmutable();
-
         return match ($precision) {
-            Precision::Seconds      => $datetime->format(self::ISO8601_FORMAT),
-            Precision::Microseconds => $datetime->format(self::ISO8601_MICRO_FORMAT),
-            Precision::Milliseconds => sprintf(
-                $template,
-                $datetime->format(self::ISO8601_DATETIME_FORMAT),
-                substr($datetime->format(self::FRACTIONAL_SECONDS_FORMAT), 0, 3),
-                $datetime->format(self::OFFSET_FORMAT)
-            )
+            Precision::Seconds      => substr_replace($this->canonical, '', -13, 7),
+            Precision::Microseconds => $this->canonical,
+            Precision::Milliseconds => substr_replace($this->canonical, '', -9, 3)
         };
     }
 
@@ -217,7 +204,7 @@ final readonly class Instant implements ValueObject
      */
     public function minusYears(int $years, ?Timezone $zone = null): Instant
     {
-        return $this->plusYears(years: -$years, zone: $zone);
+        return $this->plusYears(years: OppositeCount::of(count: $years), zone: $zone);
     }
 
     /**
@@ -250,11 +237,9 @@ final readonly class Instant implements ValueObject
     public function plusMonths(int $months, ?Timezone $zone = null): Instant
     {
         $timezone = ($zone ?? Timezone::utc());
-        $datetime = $this->toDateTimeImmutable();
-        $shiftedDate = $this->toLocalDate(zone: $timezone)->plusMonths(months: $months);
-        $recomposed = ZonedShift::recompose(zone: $timezone, original: $datetime, shiftedDate: $shiftedDate);
+        $moment = ZonedMoment::from(zone: $timezone->toDateTimeZone(), canonical: $this->canonical);
 
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $recomposed));
+        return new Instant(canonical: $moment->movedTo(date: $moment->date()->plusMonths(months: $months)));
     }
 
     /**
@@ -273,7 +258,7 @@ final readonly class Instant implements ValueObject
      */
     public function minusMonths(int $months, ?Timezone $zone = null): Instant
     {
-        return $this->plusMonths(months: -$months, zone: $zone);
+        return $this->plusMonths(months: OppositeCount::of(count: $months), zone: $zone);
     }
 
     /**
@@ -285,9 +270,7 @@ final readonly class Instant implements ValueObject
      */
     public function toLocalDate(Timezone $zone): LocalDate
     {
-        $datetime = $this->toDateTimeImmutable()->setTimezone($zone->toDateTimeZone());
-
-        return LocalDate::fromString(value: $datetime->format('Y-m-d'));
+        return ZonedMoment::from(zone: $zone->toDateTimeZone(), canonical: $this->canonical)->date();
     }
 
     /**
@@ -302,23 +285,37 @@ final readonly class Instant implements ValueObject
      */
     public function toTimeOfDay(Timezone $zone): TimeOfDay
     {
-        $datetime = $this->toDateTimeImmutable()->setTimezone($zone->toDateTimeZone());
-
-        return TimeOfDay::fromString(value: $datetime->format('H:i'));
+        return ZonedMoment::from(zone: $zone->toDateTimeZone(), canonical: $this->canonical)->timeOfDay();
     }
 
     /**
      * Returns the Duration between this instant and another.
-     * The result is always non-negative (absolute distance).
+     *
+     * <p>The result is always non-negative (absolute distance). It counts the whole seconds that separate the
+     * two instants at microsecond precision, so an unfinished second is discarded.</p>
      *
      * @param Instant $other The instant to measure the distance to.
      * @return Duration The absolute duration between the two instants.
+     * @throws InvalidSeconds If the distance exceeds the highest number of seconds an integer holds.
      */
     public function durationUntil(Instant $other): Duration
     {
-        $difference = abs($this->toDateTimeImmutable()->getTimestamp() - $other->toDateTimeImmutable()->getTimestamp());
+        return Duration::fromSeconds(
+            seconds: IsoMoment::secondsBetween(from: $this->canonical, to: $other->canonical)
+        );
+    }
 
-        return Duration::fromSeconds(seconds: $difference);
+    /**
+     * Returns the instant as a JSON string, the text of {@see Instant::toIso8601()}.
+     *
+     * <p>The text has second precision and is the one the mapper writes, so a fraction of a second is not part
+     * of it. To send the fraction, encode {@see Instant::toIso8601()} with {@see Precision::Microseconds}.</p>
+     *
+     * @return string The ISO 8601 representation in UTC, in seconds.
+     */
+    public function jsonSerialize(): string
+    {
+        return $this->toIso8601();
     }
 
     /**
@@ -328,7 +325,7 @@ final readonly class Instant implements ValueObject
      */
     public function toUnixSeconds(): int
     {
-        return $this->toDateTimeImmutable()->getTimestamp();
+        return IsoMoment::secondsOf(canonical: $this->canonical);
     }
 
     /**
@@ -339,7 +336,7 @@ final readonly class Instant implements ValueObject
      */
     public function isAfterOrEqual(Instant $other): bool
     {
-        return $this->toDateTimeImmutable() >= $other->toDateTimeImmutable();
+        return IsoMoment::compare(left: $this->canonical, right: $other->canonical) >= 0;
     }
 
     /**
@@ -350,7 +347,7 @@ final readonly class Instant implements ValueObject
      */
     public function isBeforeOrEqual(Instant $other): bool
     {
-        return $this->toDateTimeImmutable() <= $other->toDateTimeImmutable();
+        return IsoMoment::compare(left: $this->canonical, right: $other->canonical) <= 0;
     }
 
     /**
