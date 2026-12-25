@@ -545,6 +545,19 @@ final class InstantTest extends TestCase
         self::assertSame('2026-05-23T10:00:00+00:00', $shifted->toIso8601());
     }
 
+    #[DataProvider('unmovedInstantsDataProvider')]
+    public function testPlusYearsWhenShiftIsZeroThenInstantIsUnchanged(string $value, string $identifier): void
+    {
+        /** @Given an Instant in a fall-back overlap or at a limit of the supported range */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When adding zero years re-anchored in that timezone */
+        $shifted = $instant->plusYears(years: 0, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the moment does not move */
+        self::assertSame($value, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
     public function testFromStringWhenNegativeOffsetThenNormalizesToUtc(): void
     {
         /** @When creating an Instant from a string with a negative offset */
@@ -576,6 +589,32 @@ final class InstantTest extends TestCase
 
         /** @Then the earliest timestamp an integer holds is reached and reads back */
         self::assertSame(PHP_INT_MIN, $shifted->toUnixSeconds());
+    }
+
+    #[DataProvider('unmovedInstantsDataProvider')]
+    public function testMinusYearsWhenShiftIsZeroThenInstantIsUnchanged(string $value, string $identifier): void
+    {
+        /** @Given an Instant in a fall-back overlap or at a limit of the supported range */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When subtracting zero years re-anchored in that timezone */
+        $shifted = $instant->minusYears(years: 0, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the moment does not move */
+        self::assertSame($value, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
+    #[DataProvider('unmovedInstantsDataProvider')]
+    public function testPlusMonthsWhenShiftIsZeroThenInstantIsUnchanged(string $value, string $identifier): void
+    {
+        /** @Given an Instant in a fall-back overlap or at a limit of the supported range */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When adding zero months re-anchored in that timezone */
+        $shifted = $instant->plusMonths(months: 0, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the moment does not move */
+        self::assertSame($value, $shifted->toIso8601(precision: Precision::Microseconds));
     }
 
     public function testPlusWhenLargeDurationThenShiftsForwardCorrectly(): void
@@ -626,6 +665,19 @@ final class InstantTest extends TestCase
 
         /** @Then the time of day is the one the wall clock of that timezone shows */
         self::assertSame($expectedTimeOfDay, $timeOfDay->toString());
+    }
+
+    #[DataProvider('unmovedInstantsDataProvider')]
+    public function testMinusMonthsWhenShiftIsZeroThenInstantIsUnchanged(string $value, string $identifier): void
+    {
+        /** @Given an Instant in a fall-back overlap or at a limit of the supported range */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When subtracting zero months re-anchored in that timezone */
+        $shifted = $instant->minusMonths(months: 0, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the moment does not move */
+        self::assertSame($value, $shifted->toIso8601(precision: Precision::Microseconds));
     }
 
     public function testPlusWhenDurationProvidedThenPreservesUtcTimezone(): void
@@ -778,6 +830,23 @@ final class InstantTest extends TestCase
         self::assertSame('2026-02-28T12:34:56.789012+00:00', $shifted->toIso8601(precision: Precision::Microseconds));
     }
 
+    #[DataProvider('addedYearsDataProvider')]
+    public function testPlusYearsWhenLocalTimeHappensTwiceThenOffsetIsKept(
+        string $value,
+        int $years,
+        string $identifier,
+        string $expectedIso8601
+    ): void {
+        /** @Given an Instant whose shifted local time falls in a fall-back overlap */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When adding the years re-anchored in the timezone */
+        $shifted = $instant->plusYears(years: $years, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the occurrence on the offset of the original instant is returned */
+        self::assertSame($expectedIso8601, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
     public function testMinusWhenPositiveDurationThenResultIsBeforeOriginal(): void
     {
         /** @Given an Instant at a known time */
@@ -789,6 +858,72 @@ final class InstantTest extends TestCase
         /** @Then the result should be before the original */
         self::assertTrue($earlier->isBefore(other: $instant));
         self::assertTrue($instant->isAfter(other: $earlier));
+    }
+
+    #[DataProvider('subtractedYearsDataProvider')]
+    public function testMinusYearsWhenLocalTimeHappensTwiceThenOffsetIsKept(
+        string $value,
+        int $years,
+        string $identifier,
+        string $expectedIso8601
+    ): void {
+        /** @Given an Instant whose shifted local time falls in a fall-back overlap */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When subtracting the years re-anchored in the timezone */
+        $shifted = $instant->minusYears(years: $years, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the occurrence on the offset of the original instant is returned */
+        self::assertSame($expectedIso8601, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
+    #[DataProvider('addedMonthsDataProvider')]
+    public function testPlusMonthsWhenLocalTimeHappensTwiceThenOffsetIsKept(
+        string $value,
+        int $months,
+        string $identifier,
+        string $expectedIso8601
+    ): void {
+        /** @Given an Instant whose shifted local time falls in a fall-back overlap */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When adding the months re-anchored in the timezone */
+        $shifted = $instant->plusMonths(months: $months, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the occurrence on the offset of the original instant is returned */
+        self::assertSame($expectedIso8601, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
+    public function testPlusMonthsWhenOffsetChangesThenLocalTimeIsPreserved(): void
+    {
+        /** @Given an Instant whose local time in New York is 2026-01-15 10:00 on -05:00 */
+        $instant = Instant::fromString(value: '2026-01-15T15:00:00.654321+00:00');
+
+        /** @And the New York timezone */
+        $zone = Timezone::from(identifier: 'America/New_York');
+
+        /** @When adding six months lands on a local time that happens once, on -04:00 */
+        $shifted = $instant->plusMonths(months: 6, zone: $zone);
+
+        /** @Then the local time is still 10:00 */
+        self::assertSame('2026-07-15T14:00:00.654321+00:00', $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
+    #[DataProvider('subtractedMonthsDataProvider')]
+    public function testMinusMonthsWhenLocalTimeHappensTwiceThenOffsetIsKept(
+        string $value,
+        int $months,
+        string $identifier,
+        string $expectedIso8601
+    ): void {
+        /** @Given an Instant whose shifted local time falls in a fall-back overlap */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When subtracting the months re-anchored in the timezone */
+        $shifted = $instant->minusMonths(months: $months, zone: Timezone::from(identifier: $identifier));
+
+        /** @Then the occurrence on the offset of the original instant is returned */
+        self::assertSame($expectedIso8601, $shifted->toIso8601(precision: Precision::Microseconds));
     }
 
     #[DataProvider('unreachableStringsDataProvider')]
@@ -868,6 +1003,21 @@ final class InstantTest extends TestCase
 
         /** @Then the output should match YYYY-MM-DDTHH:MM:SS+00:00 without fractions */
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/', $iso);
+    }
+
+    public function testPlusYearsWhenLocalTimeFallsInDstGapThenPhpShiftsForward(): void
+    {
+        /** @Given an Instant whose local time in New York is 2026-03-14 02:30 on -04:00 */
+        $instant = Instant::fromString(value: '2026-03-14T06:30:00+00:00');
+
+        /** @And the New York timezone */
+        $zone = Timezone::from(identifier: 'America/New_York');
+
+        /** @When adding one year lands on the non-existent local 2027-03-14 02:30 */
+        $shifted = $instant->plusYears(years: 1, zone: $zone);
+
+        /** @Then PHP shifts the local time forward to 03:30 -04:00, which is 07:30 UTC */
+        self::assertSame('2027-03-14T07:30:00+00:00', $shifted->toIso8601());
     }
 
     public function testToDateTimeImmutableWhenFromUnixSecondsThenTimezoneIsUtc(): void
@@ -1094,6 +1244,36 @@ final class InstantTest extends TestCase
         self::assertFalse($later->isBefore(other: $earlier));
     }
 
+    public function testPlusYearsWhenNoOccurrenceKeepsTheOffsetThenEarlierIsReturned(): void
+    {
+        /** @Given an Instant in Moscow on +02:00 */
+        $instant = Instant::fromString(value: '1991-10-25T23:30:00+00:00');
+
+        /** @And the Moscow timezone */
+        $zone = Timezone::from(identifier: 'Europe/Moscow');
+
+        /** @When adding twenty-three years lands on 01:30, which happens on +04:00 and then on +03:00 */
+        $shifted = $instant->plusYears(years: 23, zone: $zone);
+
+        /** @Then the earlier of the two occurrences is returned */
+        self::assertSame('2014-10-25T21:30:00+00:00', $shifted->toIso8601());
+    }
+
+    public function testPlusMonthsWhenNoOccurrenceKeepsTheOffsetThenEarlierIsReturned(): void
+    {
+        /** @Given an Instant in London on the double summer time of +02:00 */
+        $instant = Instant::fromString(value: '1945-06-07T00:30:00+00:00');
+
+        /** @And the London timezone */
+        $zone = Timezone::from(identifier: 'Europe/London');
+
+        /** @When adding four months lands on 02:30, which happens on +01:00 and then on +00:00 */
+        $shifted = $instant->plusMonths(months: 4, zone: $zone);
+
+        /** @Then the earlier of the two occurrences is returned */
+        self::assertSame('1945-10-07T01:30:00+00:00', $shifted->toIso8601());
+    }
+
     public function testDurationUntilWhenSameMomentFromDifferentOriginsThenReturnsZero(): void
     {
         /** @Given an Instant from a string with offset */
@@ -1107,6 +1287,21 @@ final class InstantTest extends TestCase
 
         /** @Then the duration between them should be zero */
         self::assertTrue($duration->isZero());
+    }
+
+    public function testMinusMonthsWhenNoOccurrenceKeepsTheOffsetThenEarlierIsReturned(): void
+    {
+        /** @Given an Instant in London on the double summer time of +02:00 */
+        $instant = Instant::fromString(value: '1941-06-19T00:30:00+00:00');
+
+        /** @And the London timezone */
+        $zone = Timezone::from(identifier: 'Europe/London');
+
+        /** @When subtracting nineteen months lands on 02:30, which happens on +01:00 and then on +00:00 */
+        $shifted = $instant->minusMonths(months: 19, zone: $zone);
+
+        /** @Then the earlier of the two occurrences is returned */
+        self::assertSame('1939-11-19T01:30:00+00:00', $shifted->toIso8601());
     }
 
     public function testPlusMonthsWhenTargetLocalTimeFallsInDstGapThenPhpShiftsForward(): void
@@ -1386,6 +1581,30 @@ final class InstantTest extends TestCase
         ];
     }
 
+    public static function addedYearsDataProvider(): array
+    {
+        return [
+            'Sydney, later occurrence'   => [
+                'value'           => '2023-04-03T16:33:00.123456+00:00',
+                'years'           => 4,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T16:33:00.123456+00:00'
+            ],
+            'New York, later occurrence' => [
+                'value'           => '2026-11-07T06:33:00.123456+00:00',
+                'years'           => 1,
+                'identifier'      => 'America/New_York',
+                'expectedIso8601' => '2027-11-07T06:33:00.123456+00:00'
+            ],
+            'Sydney, earlier occurrence' => [
+                'value'           => '2026-04-03T15:33:00.123456+00:00',
+                'years'           => 1,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T15:33:00.123456+00:00'
+            ]
+        ];
+    }
+
     public static function wallClocksDataProvider(): array
     {
         return [
@@ -1443,6 +1662,72 @@ final class InstantTest extends TestCase
                 'value'             => '9999-12-31T23:30:00+00:00',
                 'identifier'        => 'Asia/Tokyo',
                 'expectedTimeOfDay' => '08:30'
+            ]
+        ];
+    }
+
+    public static function addedMonthsDataProvider(): array
+    {
+        return [
+            'Berlin, later occurrence'      => [
+                'value'           => '2027-01-31T01:33:00.123456+00:00',
+                'months'          => 9,
+                'identifier'      => 'Europe/Berlin',
+                'expectedIso8601' => '2027-10-31T01:33:00.123456+00:00'
+            ],
+            'London, later occurrence'      => [
+                'value'           => '2027-01-31T01:33:00.123456+00:00',
+                'months'          => 9,
+                'identifier'      => 'Europe/London',
+                'expectedIso8601' => '2027-10-31T01:33:00.123456+00:00'
+            ],
+            'Sydney, later occurrence'      => [
+                'value'           => '2026-07-03T16:33:00.123456+00:00',
+                'months'          => 9,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T16:33:00.123456+00:00'
+            ],
+            'Berlin, earlier occurrence'    => [
+                'value'           => '2027-08-31T00:33:00.123456+00:00',
+                'months'          => 2,
+                'identifier'      => 'Europe/Berlin',
+                'expectedIso8601' => '2027-10-31T00:33:00.123456+00:00'
+            ],
+            'London, earlier occurrence'    => [
+                'value'           => '2027-08-31T00:33:00.123456+00:00',
+                'months'          => 2,
+                'identifier'      => 'Europe/London',
+                'expectedIso8601' => '2027-10-31T00:33:00.123456+00:00'
+            ],
+            'New York, later occurrence'    => [
+                'value'           => '2027-01-07T06:33:00.123456+00:00',
+                'months'          => 10,
+                'identifier'      => 'America/New_York',
+                'expectedIso8601' => '2027-11-07T06:33:00.123456+00:00'
+            ],
+            'Sydney, earlier occurrence'    => [
+                'value'           => '2027-01-03T15:33:00.123456+00:00',
+                'months'          => 3,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T15:33:00.123456+00:00'
+            ],
+            'Lord Howe, later occurrence'   => [
+                'value'           => '2026-07-03T15:15:00.123456+00:00',
+                'months'          => 9,
+                'identifier'      => 'Australia/Lord_Howe',
+                'expectedIso8601' => '2027-04-03T15:15:00.123456+00:00'
+            ],
+            'New York, earlier occurrence'  => [
+                'value'           => '2027-10-07T05:33:00.123456+00:00',
+                'months'          => 1,
+                'identifier'      => 'America/New_York',
+                'expectedIso8601' => '2027-11-07T05:33:00.123456+00:00'
+            ],
+            'Lord Howe, earlier occurrence' => [
+                'value'           => '2027-01-03T14:45:00.123456+00:00',
+                'months'          => 3,
+                'identifier'      => 'Australia/Lord_Howe',
+                'expectedIso8601' => '2027-04-03T14:45:00.123456+00:00'
             ]
         ];
     }
@@ -1599,6 +1884,174 @@ final class InstantTest extends TestCase
             'Year 0000 already in the previous year' => [
                 'value'           => '0000-01-01T00:00:00+01:00',
                 'expectedIso8601' => '-0001-12-31T23:00:00.000000+00:00'
+            ]
+        ];
+    }
+
+    public static function subtractedYearsDataProvider(): array
+    {
+        return [
+            'Sydney, later occurrence'   => [
+                'value'           => '2028-04-03T16:33:00.123456+00:00',
+                'years'           => 1,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T16:33:00.123456+00:00'
+            ],
+            'Berlin, later occurrence'   => [
+                'value'           => '2028-10-31T01:33:00.123456+00:00',
+                'years'           => 1,
+                'identifier'      => 'Europe/Berlin',
+                'expectedIso8601' => '2027-10-31T01:33:00.123456+00:00'
+            ],
+            'Sydney, earlier occurrence' => [
+                'value'           => '2031-04-03T15:33:00.123456+00:00',
+                'years'           => 4,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T15:33:00.123456+00:00'
+            ]
+        ];
+    }
+
+    public static function unmovedInstantsDataProvider(): array
+    {
+        return [
+            'Berlin, later occurrence'      => [
+                'value'      => '2027-10-31T01:33:00.999999+00:00',
+                'identifier' => 'Europe/Berlin'
+            ],
+            'London, later occurrence'      => [
+                'value'      => '2027-10-31T01:33:00.999999+00:00',
+                'identifier' => 'Europe/London'
+            ],
+            'Sydney, later occurrence'      => [
+                'value'      => '2027-04-03T16:33:00.999999+00:00',
+                'identifier' => 'Australia/Sydney'
+            ],
+            'Algiers, later occurrence'     => [
+                'value'      => '1979-10-25T23:30:00.999999+00:00',
+                'identifier' => 'Africa/Algiers'
+            ],
+            'Berlin, earlier occurrence'    => [
+                'value'      => '2027-10-31T00:33:00.123456+00:00',
+                'identifier' => 'Europe/Berlin'
+            ],
+            'El Aaiun, later occurrence'    => [
+                'value'      => '2019-05-05T02:30:00.999999+00:00',
+                'identifier' => 'Africa/El_Aaiun'
+            ],
+            'Latest moment, west of UTC'    => [
+                'value'      => '9999-12-31T23:59:59.999999+00:00',
+                'identifier' => 'America/New_York'
+            ],
+            'London, earlier occurrence'    => [
+                'value'      => '2027-10-31T00:33:00.123456+00:00',
+                'identifier' => 'Europe/London'
+            ],
+            'New York, later occurrence'    => [
+                'value'      => '2027-11-07T06:33:00.999999+00:00',
+                'identifier' => 'America/New_York'
+            ],
+            'Sydney, earlier occurrence'    => [
+                'value'      => '2027-04-03T15:33:00.123456+00:00',
+                'identifier' => 'Australia/Sydney'
+            ],
+            'Algiers, earlier occurrence'   => [
+                'value'      => '1979-10-25T22:30:00.123456+00:00',
+                'identifier' => 'Africa/Algiers'
+            ],
+            'Catamarca, later occurrence'   => [
+                'value'      => '2004-06-01T03:30:00.999999+00:00',
+                'identifier' => 'America/Argentina/Catamarca'
+            ],
+            'Lord Howe, later occurrence'   => [
+                'value'      => '2027-04-03T15:15:00.999999+00:00',
+                'identifier' => 'Australia/Lord_Howe'
+            ],
+            'El Aaiun, earlier occurrence'  => [
+                'value'      => '2019-05-05T01:30:00.123456+00:00',
+                'identifier' => 'Africa/El_Aaiun'
+            ],
+            'New York, earlier occurrence'  => [
+                'value'      => '2027-11-07T05:33:00.123456+00:00',
+                'identifier' => 'America/New_York'
+            ],
+            'Catamarca, earlier occurrence' => [
+                'value'      => '2004-06-01T02:30:00.123456+00:00',
+                'identifier' => 'America/Argentina/Catamarca'
+            ],
+            'First moment of the year 0001' => [
+                'value'      => '0001-01-01T00:00:00.000000+00:00',
+                'identifier' => 'UTC'
+            ],
+            'Lord Howe, earlier occurrence' => [
+                'value'      => '2027-04-03T14:45:00.123456+00:00',
+                'identifier' => 'Australia/Lord_Howe'
+            ]
+        ];
+    }
+
+    public static function subtractedMonthsDataProvider(): array
+    {
+        return [
+            'Berlin, later occurrence'      => [
+                'value'           => '2027-12-31T01:33:00.123456+00:00',
+                'months'          => 2,
+                'identifier'      => 'Europe/Berlin',
+                'expectedIso8601' => '2027-10-31T01:33:00.123456+00:00'
+            ],
+            'London, later occurrence'      => [
+                'value'           => '2027-12-31T01:33:00.123456+00:00',
+                'months'          => 2,
+                'identifier'      => 'Europe/London',
+                'expectedIso8601' => '2027-10-31T01:33:00.123456+00:00'
+            ],
+            'Sydney, later occurrence'      => [
+                'value'           => '2027-07-03T16:33:00.123456+00:00',
+                'months'          => 3,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T16:33:00.123456+00:00'
+            ],
+            'Berlin, earlier occurrence'    => [
+                'value'           => '2028-08-31T00:33:00.123456+00:00',
+                'months'          => 10,
+                'identifier'      => 'Europe/Berlin',
+                'expectedIso8601' => '2027-10-31T00:33:00.123456+00:00'
+            ],
+            'London, earlier occurrence'    => [
+                'value'           => '2028-08-31T00:33:00.123456+00:00',
+                'months'          => 10,
+                'identifier'      => 'Europe/London',
+                'expectedIso8601' => '2027-10-31T00:33:00.123456+00:00'
+            ],
+            'New York, later occurrence'    => [
+                'value'           => '2027-12-07T06:33:00.123456+00:00',
+                'months'          => 1,
+                'identifier'      => 'America/New_York',
+                'expectedIso8601' => '2027-11-07T06:33:00.123456+00:00'
+            ],
+            'Sydney, earlier occurrence'    => [
+                'value'           => '2027-12-03T15:33:00.123456+00:00',
+                'months'          => 8,
+                'identifier'      => 'Australia/Sydney',
+                'expectedIso8601' => '2027-04-03T15:33:00.123456+00:00'
+            ],
+            'Lord Howe, later occurrence'   => [
+                'value'           => '2027-07-03T15:15:00.123456+00:00',
+                'months'          => 3,
+                'identifier'      => 'Australia/Lord_Howe',
+                'expectedIso8601' => '2027-04-03T15:15:00.123456+00:00'
+            ],
+            'New York, earlier occurrence'  => [
+                'value'           => '2028-07-07T05:33:00.123456+00:00',
+                'months'          => 8,
+                'identifier'      => 'America/New_York',
+                'expectedIso8601' => '2027-11-07T05:33:00.123456+00:00'
+            ],
+            'Lord Howe, earlier occurrence' => [
+                'value'           => '2027-12-03T14:45:00.123456+00:00',
+                'months'          => 8,
+                'identifier'      => 'Australia/Lord_Howe',
+                'expectedIso8601' => '2027-04-03T14:45:00.123456+00:00'
             ]
         ];
     }
