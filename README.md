@@ -258,6 +258,28 @@ $instant = Instant::fromString(value: '2026-02-08T07:30:00+00:00');
 $instant->plusMonths(months: 1, zone: $newYork)->toIso8601(); # 2026-03-08T07:30:00+00:00
 ```
 
+When the resulting local wall time happens twice because of a fall-back overlap, the shift keeps the offset the original
+instant has in that zone. When neither occurrence has that offset, the earlier of the two is returned, as in
+`LocalDate::atTime`. A shift of zero therefore never moves an instant.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Timezone;
+
+$newYork = Timezone::from(identifier: 'America/New_York');
+
+# The local time 01:33 happens twice on 2027-11-07, first on -04:00 and then on -05:00.
+$october = Instant::fromString(value: '2027-10-07T05:33:00+00:00');
+$december = Instant::fromString(value: '2027-12-07T06:33:00+00:00');
+
+$october->plusMonths(months: 1, zone: $newYork)->toIso8601();   # 2027-11-07T05:33:00+00:00 (earlier, on -04:00)
+$december->minusMonths(months: 1, zone: $newYork)->toIso8601(); # 2027-11-07T06:33:00+00:00 (later, on -05:00)
+```
+
 #### Supported range
 
 The latest supported moment is `9999-12-31T23:59:59.999999+00:00`. Every operation that would go past it throws

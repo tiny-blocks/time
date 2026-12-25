@@ -20,11 +20,12 @@ final class ZonedShift
         LocalDate $shiftedDate
     ): DateTimeImmutable {
         $dateTimeZone = $zone->toDateTimeZone();
-        $timeOfDay = $original->setTimezone($dateTimeZone)->format('H:i:s.u');
+        $timeOfDay = $original->setTimezone($dateTimeZone)->format('H:i:s');
         $template = '%s %s';
         $wallClock = sprintf($template, $shiftedDate->toIso8601(), $timeOfDay);
-        $recomposed = DateTimeImmutable::createFromFormat('Y-m-d H:i:s.u', $wallClock, $dateTimeZone);
+        $moment = CivilMoment::from(zone: $dateTimeZone, civil: $wallClock);
+        $seconds = $moment->toUnixSecondsPreferring(offset: $dateTimeZone->getOffset($original));
 
-        return $recomposed->setTimezone(Timezone::utc()->toDateTimeZone());
+        return DateTimeImmutable::createFromTimestamp($seconds)->setMicrosecond($original->getMicrosecond());
     }
 }

@@ -142,6 +142,11 @@ final readonly class Instant implements ValueObject
      * when omitted), the year shift runs on the local date through {@see LocalDate::plusYears()}
      * with the same February 29 clamping, and the result is normalized back to UTC.</p>
      *
+     * <p>When the resulting local wall time happens twice in the zone because of a fall-back overlap, the
+     * occurrence that keeps the offset this instant has in the zone is returned, or the earlier of the two
+     * when neither has that offset, exactly as in {@see Instant::plusMonths()}. A shift of zero years
+     * therefore returns the same moment.</p>
+     *
      * @param int $years The number of years to add (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the year shift, normalized to UTC.
@@ -201,7 +206,8 @@ final readonly class Instant implements ValueObject
      *
      * <p>A negative count shifts forward. Delegates to {@see Instant::plusYears()} with the sign
      * inverted, so February 29 shifted onto a common year is clamped to February 28 and the same
-     * re-anchoring applies.</p>
+     * re-anchoring applies. A local wall time that happens twice keeps the offset this instant has in
+     * the zone, or resolves to the earlier of the two when neither has that offset.</p>
      *
      * @param int $years The number of years to subtract (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
@@ -228,6 +234,13 @@ final readonly class Instant implements ValueObject
      * non-existent local 2026-03-08 02:30 and resolves to 2026-03-08 03:30 -04:00, which is the
      * instant 2026-03-08T07:30:00+00:00.</p>
      *
+     * <p>When the resulting local wall time happens twice in the zone because of a fall-back overlap, the
+     * occurrence that keeps the offset this instant has in the zone is returned, or the earlier of the two
+     * when neither has that offset, the one {@see LocalDate::atTime()} returns. For example, 01:33 happens
+     * twice on 2027-11-07 in America/New_York. An instant in December, on -05:00, shifted onto it gives the
+     * later occurrence, and an instant in October, on -04:00, gives the earlier. A shift of zero months
+     * therefore returns the same moment.</p>
+     *
      * @param int $months The number of months to add (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
      * @return Instant A new Instant re-anchored after the month shift, normalized to UTC.
@@ -248,7 +261,9 @@ final readonly class Instant implements ValueObject
      * Returns a new Instant with the given number of months subtracted, re-anchored in a timezone.
      *
      * <p>A negative count shifts forward. Delegates to {@see Instant::plusMonths()} with the sign
-     * inverted, so the same re-anchoring, day clamping, and spring-forward gap resolution apply.</p>
+     * inverted, so the same re-anchoring, day clamping, and spring-forward gap resolution apply. A local
+     * wall time that happens twice keeps the offset this instant has in the zone, or resolves to the earlier
+     * of the two when neither has that offset.</p>
      *
      * @param int $months The number of months to subtract (may be negative).
      * @param Timezone|null $zone The timezone used to re-anchor the shift. Defaults to UTC.
