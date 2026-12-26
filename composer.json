@@ -4,18 +4,20 @@
     "license": "MIT",
     "type": "library",
     "keywords": [
+        "php",
         "utc",
-        "time",
         "date",
+        "time",
+        "clock",
         "period",
         "instant",
-        "duration",
-        "timezone",
         "datetime",
+        "duration",
         "iso-8601",
+        "timezone",
+        "open-source",
         "tiny-blocks",
-        "value-object",
-        "monotonic-clock"
+        "value-object"
     ],
     "authors": [
         {
