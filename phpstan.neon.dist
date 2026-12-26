@@ -21,6 +21,9 @@ parameters:
         # PHPDoc is prohibited inside tests/ per documentation rule; suppress missing iterable value-type on data providers.
         - identifier: missingType.iterableValue
           path: tests
+        # The data providers of the mapper tests carry the type to read and the expected exception as plain strings.
+        - identifier: argument.type
+          path: tests/Unit/MappedReadingTest.php
         # PHPDoc is prohibited anywhere inside src/Internal/ per architecture rule. TextDecoder's constructor parameter $decoders is intentionally untyped; suppress missing iterable value-type plus cascading errors from iterating the now-mixed array.
         - identifier: missingType.iterableValue
           path: src/Internal

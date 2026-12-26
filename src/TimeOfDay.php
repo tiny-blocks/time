@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use JsonSerializable;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimeOfDay;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -13,6 +14,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents a time of day (hour and minute) without date or timezone context.
  * Values range from 00:00 to 23:59.
  */
+#[Factory(method: 'from')]
 final readonly class TimeOfDay implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;

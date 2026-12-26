@@ -6,6 +6,7 @@ namespace TinyBlocks\Time;
 
 use DateTimeZone;
 use JsonSerializable;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
 use TinyBlocks\Time\Internal\TimezoneDatabase;
 use TinyBlocks\Vo\ValueObject;
@@ -19,6 +20,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * given. Such an alias has the offsets of its current name, <code>Asia/Kolkata</code>, but the two are different
  * identifiers and therefore are not equal.</p>
  */
+#[Factory(method: 'from')]
 final readonly class Timezone implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;

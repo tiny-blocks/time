@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use JsonSerializable;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
 use TinyBlocks\Time\Internal\Seconds;
 use TinyBlocks\Vo\ValueObject;
@@ -14,6 +15,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents an immutable, unsigned quantity of time measured in seconds.
  * A Duration has no reference point on the timeline, it expresses only "how much" time.
  */
+#[Factory(method: 'fromSeconds')]
 final readonly class Duration implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;

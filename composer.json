@@ -33,7 +33,7 @@
     "require": {
         "php": "^8.5",
         "tiny-blocks/collection": "^2.6",
-        "tiny-blocks/mapper": "^3.2",
+        "tiny-blocks/mapper": "^3.4",
         "tiny-blocks/value-object": "^5.0"
     },
     "require-dev": {
