@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use JsonSerializable;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidPeriod;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
@@ -15,6 +16,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  * Represents a half-open time interval [from, to) between two UTC instants.
  * The start is inclusive and the end is exclusive.
  */
+#[Factory(method: 'from')]
 final readonly class Period implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;

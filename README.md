@@ -6,24 +6,76 @@
 * [Installation](#installation)
 * [How to use](#how-to-use)
     + [Instant](#instant)
-        - [Creating](#creating)
-        - [Formatting and converting](#formatting-and-converting)
-        - [Adding and subtracting](#adding-and-subtracting)
-        - [Comparing and measuring](#comparing-and-measuring)
+        - [now](#now)
+        - [fromString](#fromstring)
+        - [fromUnixSeconds](#fromunixseconds)
+        - [Converting a DateTimeImmutable](#converting-a-datetimeimmutable)
+        - [plus and minus](#plus-and-minus)
+        - [plusMonths and plusYears](#plusmonths-and-plusyears)
+        - [Comparing instants](#comparing-instants)
+        - [durationUntil](#durationuntil)
+        - [toLocalDate and toTimeOfDay](#tolocaldate-and-totimeofday)
+        - [toIso8601](#toiso8601)
+        - [toUnixSeconds and toDateTimeImmutable](#tounixseconds-and-todatetimeimmutable)
+        - [Storing in a database](#storing-in-a-database)
     + [Duration](#duration)
+        - [Creating durations](#creating-durations)
+        - [plus and minus](#plus-and-minus-1)
+        - [divide](#divide)
+        - [Comparing durations](#comparing-durations)
+        - [Converting durations](#converting-durations)
     + [Period](#period)
+        - [from](#from)
+        - [startingAt](#startingat)
+        - [contains](#contains)
+        - [overlapsWith](#overlapswith)
+        - [duration](#duration-1)
     + [LocalDate](#localdate)
-        - [Shifting a date](#shifting-a-date)
-        - [Converting between dates and instants](#converting-between-dates-and-instants)
+        - [of](#of)
+        - [fromString](#fromstring-1)
+        - [today](#today)
+        - [Reading the parts](#reading-the-parts)
+        - [plusDays and minusDays](#plusdays-and-minusdays)
+        - [Shifting months and years](#shifting-months-and-years)
+        - [atTime](#attime)
+        - [Comparing dates](#comparing-dates)
     + [TimeOfDay](#timeofday)
+        - [from](#from-1)
+        - [fromString](#fromstring-2)
+        - [fromInstant](#frominstant)
+        - [midnight and noon](#midnight-and-noon)
+        - [Comparing times](#comparing-times)
+        - [durationUntil](#durationuntil-1)
+        - [Converting times](#converting-times)
     + [DayOfWeek](#dayofweek)
+        - [fromInstant](#frominstant-1)
+        - [isWeekday and isWeekend](#isweekday-and-isweekend)
+        - [distanceTo](#distanceto)
     + [Timezone](#timezone)
+        - [from](#from-2)
+        - [utc](#utc)
+        - [toDateTimeZone](#todatetimezone)
     + [Timezones](#timezones)
-    + [WallClock](#wallclock)
-    + [Stopwatch](#stopwatch)
+        - [from and fromStrings](#from-and-fromstrings)
+        - [contains](#contains-1)
+        - [findByIdentifier](#findbyidentifier)
+        - [findByIdentifierOrUtc](#findbyidentifierorutc)
+        - [Reading the collection](#reading-the-collection)
+    + [Current moment](#current-moment)
+        - [WallClock](#wallclock)
+        - [Fixing the moment](#fixing-the-moment)
+        - [Adapting a PSR-20 clock](#adapting-a-psr-20-clock)
+    + [Measuring](#measuring)
+        - [Stopwatch](#stopwatch)
+        - [Elapsed](#elapsed)
+        - [MonotonicClock](#monotonicclock)
     + [Equality](#equality)
-    + [JSON and mapper](#json-and-mapper)
-    + [Exceptions](#exceptions)
+        - [equals](#equals)
+        - [hashCode](#hashcode)
+    + [Serializing](#serializing)
+        - [JSON](#json)
+        - [Mapper](#mapper)
+        - [Keeping microseconds](#keeping-microseconds)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -31,11 +83,11 @@
 ## Overview
 
 Models time as immutable value objects for PHP. Each concept has its own type: a moment, a quantity of time, an
-interval, a date, a time of day, a day of the week and a timezone. Code states which one it means, and invalid values
+interval, a date, a time of day, a day of the week, and a timezone. Code states which one it means, and invalid values
 are refused when they are created.
 
 Moments are always kept in UTC with microsecond precision. A timezone is used only where a calendar date or a wall clock
-is involved, and you always name it.
+is involved, and you name it.
 
 ## Installation
 
@@ -45,77 +97,8 @@ composer require tiny-blocks/time
 
 ## How to use
 
-| Type        | Represents                                      | Example                     |
-|-------------|-------------------------------------------------|-----------------------------|
-| `Instant`   | A moment in UTC.                                | `2026-02-17T10:30:00+00:00` |
-| `Duration`  | A quantity of time in whole seconds.            | 90 minutes                  |
-| `Period`    | The interval between two instants.              | From 10:00 to 11:00         |
-| `LocalDate` | A calendar date, without time or timezone.      | `2026-02-17`                |
-| `TimeOfDay` | An hour and a minute, without date or timezone. | `08:30`                     |
-| `DayOfWeek` | A day of the week.                              | Tuesday                     |
-| `Timezone`  | An IANA timezone identifier.                    | `America/Sao_Paulo`         |
-| `Elapsed`   | A measured interval in nanoseconds.             | 1.5 milliseconds            |
-
-### Instant
-
-A single moment, always in UTC with microsecond precision.
-
-#### Creating
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-
-$now = Instant::now();
-$epoch = Instant::fromUnixSeconds(seconds: 0);
-$stored = Instant::fromString(value: '2026-02-17 08:27:21.106011');
-$received = Instant::fromString(value: '2026-02-17T13:30:00-03:00');
-
-$epoch->toIso8601();    # 1970-01-01T00:00:00+00:00
-$stored->toIso8601();   # 2026-02-17T08:27:21+00:00
-$received->toIso8601(); # 2026-02-17T16:30:00+00:00
-```
-
-`fromString` reads two formats. Any other text raises `InvalidInstant`.
-
-| Format                                          | Example                                             |
-|-------------------------------------------------|-----------------------------------------------------|
-| RFC 3339, with `Z` or an offset                 | `2026-02-17T10:30:00Z`, `2026-02-17T13:30:00-03:00` |
-| Database, without an offset, always read as UTC | `2026-02-17 08:27:21`, `2026-02-17 08:27:21.106011` |
-
-The fraction of a second is optional. Digits after the sixth are dropped, not rounded. The latest moment is
-`9999-12-31T23:59:59.999999+00:00`, and going past it raises `InvalidInstant`.
-
-#### Formatting and converting
-
-`toIso8601` writes whole seconds by default. Pass a `Precision` to include the fraction.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\Precision;
-
-$instant = Instant::fromString(value: '2026-02-17T10:30:00.272097+00:00');
-
-$instant->toIso8601();                                   # 2026-02-17T10:30:00+00:00
-$instant->toIso8601(precision: Precision::Milliseconds); # 2026-02-17T10:30:00.272+00:00
-$instant->toIso8601(precision: Precision::Microseconds); # 2026-02-17T10:30:00.272097+00:00
-$instant->toUnixSeconds();                               # 1771324200
-$instant->toDateTimeImmutable()->format('d/m/Y H:i');    # 17/02/2026 10:30
-```
-
-The `DateTimeImmutable` is in UTC and keeps the microseconds.
-
-#### Adding and subtracting
-
-`plus` and `minus` shift by an exact [Duration](#duration). `plusMonths`, `minusMonths`, `plusYears` and `minusYears`
-shift the calendar date and keep the time of day.
+A date and a time of day become a moment in a timezone, and a moment with a duration becomes a period. Every operation
+returns a new object and leaves the original as it is.
 
 ```php
 <?php
@@ -124,302 +107,631 @@ declare(strict_types=1);
 
 use TinyBlocks\Time\Duration;
 use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\LocalDate;
+use TinyBlocks\Time\Period;
+use TinyBlocks\Time\TimeOfDay;
 use TinyBlocks\Time\Timezone;
 
-$instant = Instant::fromString(value: '2026-01-31T10:00:00+00:00');
-$newYork = Timezone::from(identifier: 'America/New_York');
+$saoPaulo = Timezone::from(identifier: 'America/Sao_Paulo');
+$date = LocalDate::fromString(value: '2026-06-15');
+$startsAt = $date->atTime(time: TimeOfDay::from(hour: 9, minute: 30), zone: $saoPaulo);
+$meeting = Period::startingAt(from: $startsAt, duration: Duration::fromMinutes(minutes: 90));
 
-$instant->plus(duration: Duration::fromMinutes(minutes: 30))->toIso8601(); # 2026-01-31T10:30:00+00:00
-$instant->minus(duration: Duration::fromHours(hours: 2))->toIso8601();     # 2026-01-31T08:00:00+00:00
-$instant->plusMonths(months: 1)->toIso8601();                              # 2026-02-28T10:00:00+00:00
-$instant->plusMonths(months: 2, zone: $newYork)->toIso8601();              # 2026-03-31T09:00:00+00:00
-$instant->minusYears(years: 1)->toIso8601();                               # 2025-01-31T10:00:00+00:00
+$startsAt->toIso8601();                                                          # 2026-06-15T12:30:00+00:00
+$meeting->to->toTimeOfDay(zone: $saoPaulo)->toString();                          # 11:00
+$meeting->contains(instant: Instant::fromString(value: '2026-06-15T13:00:00Z')); # true
 ```
 
-The day is reduced to the last day of a shorter month. The calendar is UTC unless you pass a `zone`. With a zone, the
-wall clock of that zone is kept across daylight saving time, so the hour in UTC may change, as in the example.
+The short examples below use the classes of the same namespace, `TinyBlocks\Time`.
 
-When the shifted time does not exist because the clocks went forward, it moves forward by the same gap. When it happens
-twice because the clocks went back, the result keeps the offset of the original instant, or is the earlier one when
-neither has that offset.
+| Type                      | Represents                                      | Example                     |
+|---------------------------|-------------------------------------------------|-----------------------------|
+| [`Instant`](#instant)     | A moment in UTC.                                | `2026-02-17T10:30:00+00:00` |
+| [`Duration`](#duration)   | A quantity of time in whole seconds.            | 90 minutes                  |
+| [`Period`](#period)       | The interval between two instants.              | From 10:00 to 11:00         |
+| [`LocalDate`](#localdate) | A calendar date, without time or timezone.      | `2026-02-17`                |
+| [`TimeOfDay`](#timeofday) | An hour and a minute, without date or timezone. | `08:30`                     |
+| [`DayOfWeek`](#dayofweek) | A day of the week.                              | Tuesday                     |
+| [`Timezone`](#timezone)   | An IANA timezone identifier.                    | `America/Sao_Paulo`         |
+| [`Elapsed`](#elapsed)     | A measured interval in nanoseconds.             | 1.5 milliseconds            |
 
-#### Comparing and measuring
+The exceptions of the library are in `TinyBlocks\Time\Exceptions` and extend `InvalidArgumentException`.
+
+### Instant
+
+A single moment, always in UTC with microsecond precision. The latest one is `9999-12-31T23:59:59.999999+00:00`, and an
+operation that would go past it raises `InvalidInstant`.
+
+#### now
+
+Returns the current moment. In code that you test, prefer a [WallClock](#wallclock).
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-
-$start = Instant::fromString(value: '2026-02-17T10:00:00+00:00');
-$end = Instant::fromString(value: '2026-02-17T11:30:00+00:00');
-
-$start->isBefore(other: $end);                   # true
-$start->isAfter(other: $end);                    # false
-$start->isBeforeOrEqual(other: $end);            # true
-$start->isAfterOrEqual(other: $end);             # false
-$start->durationUntil(other: $end)->toMinutes(); # 90
-$end->durationUntil(other: $start)->toMinutes(); # 90
+Instant::now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
 ```
 
-`durationUntil` is the distance in either direction, so it is never negative. It counts whole seconds and drops an
-unfinished one. Compare first when the order matters.
+#### fromString
+
+Reads a text in one of two formats and converts it to UTC.
+
+```php
+Instant::fromString(value: '2026-02-17T13:30:00-03:00')->toIso8601();  # 2026-02-17T16:30:00+00:00
+Instant::fromString(value: '2026-02-17 08:27:21.106011')->toIso8601(); # 2026-02-17T08:27:21+00:00
+```
+
+| Format                                                 | Example                                             |
+|--------------------------------------------------------|-----------------------------------------------------|
+| RFC 3339, with `Z` or an offset of up to 23:59         | `2026-02-17T10:30:00Z`, `2026-02-17T13:30:00-03:00` |
+| Database, without an offset. It is always read as UTC. | `2026-02-17 08:27:21`, `2026-02-17 08:27:21.106011` |
+
+The fraction of a second is optional. Digits after the sixth are dropped, not rounded.
+
+Raises `InvalidInstant` when the text is in any other format, or is not a real date and time.
+
+#### fromUnixSeconds
+
+Creates an instant from a Unix timestamp in seconds. A negative number is a moment before 1970.
+
+```php
+Instant::fromUnixSeconds(seconds: 0)->toIso8601(); # 1970-01-01T00:00:00+00:00
+```
+
+#### Converting a DateTimeImmutable
+
+Format it with the microseconds and the offset, and give the text to `fromString`.
+
+```php
+$dateTime = new DateTimeImmutable('2026-02-17 10:30:00.5', new DateTimeZone('America/Sao_Paulo'));
+Instant::fromString(value: $dateTime->format('Y-m-d\TH:i:s.uP'))->toIso8601(); # 2026-02-17T13:30:00+00:00
+```
+
+#### plus and minus
+
+Shift the instant by an exact [Duration](#duration).
+
+```php
+$instant = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$instant->plus(duration: Duration::fromMinutes(minutes: 30))->toIso8601(); # 2026-02-17T10:30:00+00:00
+$instant->minus(duration: Duration::fromHours(hours: 2))->toIso8601();     # 2026-02-17T08:00:00+00:00
+```
+
+`minus` also raises `InvalidInstant` when the result is before the lowest Unix timestamp that an integer holds.
+
+#### plusMonths and plusYears
+
+Shift the calendar date and keep the time of day. `minusMonths` and `minusYears` shift backward. The day is reduced to
+the last day of a shorter month.
+
+```php
+$instant = Instant::fromString(value: '2026-01-31T10:00:00Z');
+$instant->plusMonths(months: 1)->toIso8601(); # 2026-02-28T10:00:00+00:00
+$instant->minusYears(years: 1)->toIso8601();  # 2025-01-31T10:00:00+00:00
+```
+
+The calendar is UTC unless you pass a `zone`. With a zone, the wall clock of that zone is kept across daylight saving
+time, so the hour in UTC may change:
+
+```php
+$instant = Instant::fromString(value: '2026-01-31T10:00:00Z');
+$newYork = Timezone::from(identifier: 'America/New_York');
+$instant->plusMonths(months: 2, zone: $newYork)->toIso8601(); # 2026-03-31T09:00:00+00:00
+```
+
+| The shifted time in the zone          | Result                                                                           |
+|---------------------------------------|----------------------------------------------------------------------------------|
+| Does not exist, the clocks go forward | Moves forward by the same gap, as in [atTime](#attime).                          |
+| Happens twice, the clocks go back     | Keeps the offset of the original instant, or is the earlier when neither has it. |
+
+Raises `InvalidLocalDate` when the shifted date is outside the years 1 to 9999.
+
+#### Comparing instants
+
+| Method                    | True when this instant is             |
+|---------------------------|---------------------------------------|
+| `isBefore(other:)`        | Before the other.                     |
+| `isAfter(other:)`         | After the other.                      |
+| `isBeforeOrEqual(other:)` | Before the other, or the same moment. |
+| `isAfterOrEqual(other:)`  | After the other, or the same moment.  |
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$start->isBefore(other: Instant::fromString(value: '2026-02-17T11:30:00Z')); # true
+```
+
+#### durationUntil
+
+Returns the distance to another instant as a [Duration](#duration). It is never negative, whatever the order of the two,
+so compare first when the order matters. An unfinished second is dropped.
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$end = Instant::fromString(value: '2026-02-17T11:30:00.900000Z');
+$end->durationUntil(other: $start)->toSeconds(); # 5400
+```
+
+Raises `InvalidSeconds` when the distance does not fit an integer.
+
+#### toLocalDate and toTimeOfDay
+
+Give the calendar date and the wall clock of a timezone at this instant. The seconds are discarded in the time of day.
+
+```php
+$instant = Instant::fromString(value: '2026-06-15T01:30:00Z');
+$instant->toLocalDate(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toIso8601(); # 2026-06-14
+$instant->toTimeOfDay(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toString();  # 22:30
+```
+
+When the clocks go back, two instants one hour apart give the same time of day.
+
+`toLocalDate` raises `InvalidLocalDate` when the date is outside the years 1 to 9999.
+
+#### toIso8601
+
+Writes the instant as text in UTC, in whole seconds by default. Pass a `Precision` to include the fraction.
+
+```php
+$instant = Instant::fromString(value: '2026-02-17T10:30:00.272097Z');
+$instant->toIso8601();                                   # 2026-02-17T10:30:00+00:00
+$instant->toIso8601(precision: Precision::Microseconds); # 2026-02-17T10:30:00.272097+00:00
+```
+
+| `Precision`    | Fraction  | Use it for                                                 |
+|----------------|-----------|------------------------------------------------------------|
+| `Seconds`      | None.     | People, and services without fractions. It is the default. |
+| `Milliseconds` | 3 digits. | Readers limited to milliseconds, such as JavaScript.       |
+| `Microseconds` | 6 digits. | Text that must be read back as an equal instant.           |
+
+The digits left out are dropped, not rounded.
+
+#### toUnixSeconds and toDateTimeImmutable
+
+Convert to a Unix timestamp, without the fraction, and to a native `DateTimeImmutable` in UTC that keeps the
+microseconds.
+
+```php
+$instant = Instant::fromString(value: '2026-02-17T10:30:00.272097Z');
+$instant->toUnixSeconds();                                # 1771324200
+$instant->toDateTimeImmutable()->format('d/m/Y H:i:s.u'); # 17/02/2026 10:30:00.272097
+```
+
+#### Storing in a database
+
+Write the instant with the format below, and read the column back with `fromString`.
+
+```php
+$instant = Instant::fromString(value: '2026-02-17T10:30:00.272097Z');
+$instant->toDateTimeImmutable()->format('Y-m-d H:i:s.u'); # 2026-02-17 10:30:00.272097
+```
+
+**The column needs six fraction digits, such as `DATETIME(6)` in MySQL, or the microseconds are lost.** If the database
+converts timestamps to the timezone of the session, set the session to UTC.
 
 ### Duration
 
 A quantity of time in whole seconds, never negative. It has no start and no end.
 
+#### Creating durations
+
+| Method                  | Creates                                       |
+|-------------------------|-----------------------------------------------|
+| `zero()`                | No time.                                      |
+| `fromSeconds(seconds:)` | That number of seconds.                       |
+| `fromMinutes(minutes:)` | That number of minutes.                       |
+| `fromHours(hours:)`     | That number of hours.                         |
+| `fromDays(days:)`       | That number of days, always of 24 hours each. |
+
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Duration;
-
-$meeting = Duration::fromMinutes(minutes: 90);
-$slot = Duration::fromMinutes(minutes: 30);
-
-$meeting->plus(other: $slot)->toHours();    # 2
-$meeting->minus(other: $slot)->toMinutes(); # 60
-$meeting->divide(other: $slot);             # 3
-$meeting->isGreaterThan(other: $slot);      # true
+Duration::fromMinutes(minutes: 90)->toSeconds(); # 5400
 ```
 
-| Method                                                                      | Result                                                    |
-|-----------------------------------------------------------------------------|-----------------------------------------------------------|
-| `zero()`                                                                    | No time.                                                  |
-| `fromSeconds()`, `fromMinutes()`, `fromHours()`, `fromDays()`               | Each takes an `int`. A day is always 24 hours.            |
-| `plus(Duration $other)`, `minus(Duration $other)`                           | A new `Duration`.                                         |
-| `divide(Duration $other)`                                                   | How many times the other fits, as an `int`, truncated.    |
-| `isZero()`, `isLessThan(Duration $other)`, `isGreaterThan(Duration $other)` | `bool`.                                                   |
-| `toSeconds()`, `toMinutes()`, `toHours()`, `toDays()`                       | The total in that unit, truncated. 90 minutes are 1 hour. |
+Raises `InvalidSeconds` when the number is negative, or the total does not fit an integer.
 
-A negative value, a subtraction below zero, a division by zero and a total beyond the highest integer raise
-`InvalidSeconds`.
+#### plus and minus
+
+Add and subtract another duration.
+
+```php
+$meeting = Duration::fromMinutes(minutes: 90);
+$meeting->plus(other: Duration::fromMinutes(minutes: 30))->toMinutes();  # 120
+$meeting->minus(other: Duration::fromMinutes(minutes: 30))->toMinutes(); # 60
+```
+
+`minus` raises `InvalidSeconds` when the other is longer, and `plus` when the sum does not fit an integer.
+
+#### divide
+
+Returns how many whole times the other duration fits in this one.
+
+```php
+Duration::fromMinutes(minutes: 100)->divide(other: Duration::fromMinutes(minutes: 30)); # 3
+```
+
+Raises `InvalidSeconds` when the other is zero.
+
+#### Comparing durations
+
+`isLessThan` and `isGreaterThan` compare with another duration, and `isZero` tells whether there is no time.
+
+```php
+$short = Duration::fromMinutes(minutes: 15);
+$short->isLessThan(other: Duration::fromHours(hours: 2)); # true
+$short->isZero();                                         # false
+```
+
+#### Converting durations
+
+`toSeconds`, `toMinutes`, `toHours`, and `toDays` each return the whole duration in that unit. An unfinished unit is
+dropped.
+
+```php
+Duration::fromMinutes(minutes: 90)->toHours(); # 1
+Duration::fromMinutes(minutes: 90)->toDays();  # 0
+```
 
 ### Period
 
-The interval between two instants. The start is part of it and the end is not.
+The interval between two instants. The start is part of it and the end is not. Both are public properties, `from` and
+`to`.
+
+#### from
+
+Creates a period from its two bounds.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Duration;
-use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\Period;
-
-$ten = Instant::fromString(value: '2026-02-17T10:00:00+00:00');
-$eleven = Instant::fromString(value: '2026-02-17T11:00:00+00:00');
-
-$first = Period::from(from: $ten, to: $eleven);
-$second = Period::startingAt(from: $eleven, duration: Duration::fromMinutes(minutes: 30));
-
-$first->contains(instant: $ten);      # true
-$first->contains(instant: $eleven);   # false
-$first->overlapsWith(other: $second); # false
-$first->duration()->toMinutes();      # 60
-$second->to->toIso8601();             # 2026-02-17T11:30:00+00:00
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$period = Period::from(from: $start, to: Instant::fromString(value: '2026-02-17T11:00:00Z'));
+$period->to->toIso8601(); # 2026-02-17T11:00:00+00:00
 ```
 
-The bounds are the public properties `from` and `to`. A start that is not before the end, or a zero duration, raises
-`InvalidPeriod`.
+Raises `InvalidPeriod` when the start is not before the end.
+
+#### startingAt
+
+Creates a period from its start and its length.
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$period = Period::startingAt(from: $start, duration: Duration::fromMinutes(minutes: 90));
+$period->to->toIso8601(); # 2026-02-17T11:30:00+00:00
+```
+
+Raises `InvalidPeriod` when the duration is zero.
+
+#### contains
+
+Tells whether an instant is in the period.
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$period = Period::startingAt(from: $start, duration: Duration::fromHours(hours: 1));
+[$period->contains(instant: $period->from), $period->contains(instant: $period->to)]; # [true, false]
+```
+
+#### overlapsWith
+
+Tells whether two periods share any time. A period that starts exactly when the other ends does not overlap it.
+
+```php
+$first = Period::startingAt(from: Instant::fromUnixSeconds(seconds: 0), duration: Duration::fromHours(hours: 1));
+$second = Period::startingAt(from: $first->to, duration: Duration::fromHours(hours: 1));
+$first->overlapsWith(other: $second); # false
+```
+
+#### duration
+
+Returns the length of the period, by the rules of [durationUntil](#durationuntil).
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$period = Period::from(from: $start, to: Instant::fromString(value: '2026-02-17T11:00:00Z'));
+$period->duration()->toMinutes(); # 60
+```
 
 ### LocalDate
 
-A calendar date without time and without timezone, for birthdays, due dates and holidays. It goes from year 1 to 9999.
+A calendar date without time and without timezone, for birthdays, due dates, and holidays. It goes from year 1 to 9999,
+and a date that is outside this range or does not exist, such as February 30, raises `InvalidLocalDate`.
+
+#### of
+
+Creates a date from the year, the month, and the day.
 
 ```php
-<?php
+LocalDate::of(year: 2026, month: 5, day: 23)->toIso8601(); # 2026-05-23
+```
 
-declare(strict_types=1);
+#### fromString
 
-use TinyBlocks\Time\LocalDate;
+Reads a date in the format `YYYY-MM-DD`. Any other format raises `InvalidLocalDate`.
 
+```php
+LocalDate::fromString(value: '2026-05-23')->dayOfMonth(); # 23
+```
+
+#### today
+
+Returns the current date in a timezone. Two timezones can have different dates at the same moment.
+
+```php
+LocalDate::today(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toIso8601(); # 2026-05-23, for example
+```
+
+#### Reading the parts
+
+| Method         | For `2026-05-23`                                 |
+|----------------|--------------------------------------------------|
+| `year()`       | `2026`                                           |
+| `month()`      | `5`                                              |
+| `dayOfMonth()` | `23`                                             |
+| `dayOfWeek()`  | `DayOfWeek::Saturday`, a [DayOfWeek](#dayofweek) |
+| `toIso8601()`  | `2026-05-23`                                     |
+
+#### plusDays and minusDays
+
+Shift the date by a number of days. In this and in the next shifts, a negative number goes in the opposite direction.
+
+```php
 $date = LocalDate::of(year: 2026, month: 5, day: 23);
-$dueDate = LocalDate::fromString(value: '2026-06-10');
-
-$date->year();                    # 2026
-$date->month();                   # 5
-$date->dayOfMonth();              # 23
-$date->dayOfWeek()->name;         # Saturday
-$date->toIso8601();               # 2026-05-23
-$date->isBefore(other: $dueDate); # true
+$date->plusDays(days: 10)->toIso8601();  # 2026-06-02
+$date->minusDays(days: 30)->toIso8601(); # 2026-04-23
 ```
 
-`isAfter`, `isBeforeOrEqual` and `isAfterOrEqual` compare in the same way. `fromString` accepts only `YYYY-MM-DD`. A
-date that does not exist, such as February 30, raises `InvalidLocalDate`.
+#### Shifting months and years
 
-#### Shifting a date
+`plusMonths`, `minusMonths`, `plusYears`, and `minusYears` keep the day, or reduce it to the last day of a shorter
+month.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\LocalDate;
-
 $date = LocalDate::of(year: 2026, month: 1, day: 31);
-
-$date->plusDays(days: 10)->toIso8601();     # 2026-02-10
-$date->minusDays(days: 30)->toIso8601();    # 2026-01-01
-$date->plusMonths(months: 1)->toIso8601();  # 2026-02-28
-$date->minusMonths(months: 2)->toIso8601(); # 2025-11-30
-$date->plusYears(years: 2)->toIso8601();    # 2028-01-31
-$date->minusYears(years: 1)->toIso8601();   # 2025-01-31
+$date->plusMonths(months: 1)->toIso8601();                         # 2026-02-28
+$date->plusMonths(months: 1)->minusMonths(months: 1)->toIso8601(); # 2026-01-28
 ```
 
-The day is reduced to the last day of a shorter month. For this reason, adding a month and then subtracting it may not
-return the original date. For monthly due dates, always count from the first date, not from the previous result.
+As the second line shows, going back may not return the original date. For monthly due dates, always count from the
+first date, not from the previous result.
 
-A shift outside the years 1 to 9999 raises `InvalidLocalDate`.
+#### atTime
 
-#### Converting between dates and instants
-
-A date and an instant convert into each other only in a timezone.
+Turns the date and a [time of day](#timeofday) into an [Instant](#instant), in a timezone. It is the inverse of
+[toLocalDate](#tolocaldate-and-totimeofday).
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\LocalDate;
-use TinyBlocks\Time\TimeOfDay;
-use TinyBlocks\Time\Timezone;
-
-$saoPaulo = Timezone::from(identifier: 'America/Sao_Paulo');
-$instant = Instant::fromString(value: '2026-06-15T01:30:00+00:00');
-
-$date = $instant->toLocalDate(zone: $saoPaulo);
-
-$date->toIso8601();                                                       # 2026-06-14
-$instant->toTimeOfDay(zone: $saoPaulo)->toString();                       # 22:30
-$date->atTime(time: TimeOfDay::midnight(), zone: $saoPaulo)->toIso8601(); # 2026-06-14T03:00:00+00:00
-
-$today = LocalDate::today(zone: $saoPaulo);
+$date = LocalDate::of(year: 2026, month: 3, day: 8);
+$newYork = Timezone::from(identifier: 'America/New_York');
+$date->atTime(time: TimeOfDay::from(hour: 2, minute: 30), zone: $newYork)->toIso8601(); # 2026-03-08T07:30:00+00:00
 ```
 
-Daylight saving time affects `atTime` in two cases. A time that does not exist, because the clocks went forward, moves
-forward by the same gap. A time that happens twice, because the clocks went back, gives the earlier moment.
+Daylight saving time matters in two cases:
+
+| The time in that date                 | Result                                                              |
+|---------------------------------------|---------------------------------------------------------------------|
+| Does not exist, the clocks go forward | Moves forward by the same gap. In the example, 02:30 becomes 03:30. |
+| Happens twice, the clocks go back     | The earlier moment.                                                 |
+
+Raises `InvalidInstant` when the moment is after the year 9999 in UTC.
+
+#### Comparing dates
+
+`isBefore`, `isAfter`, `isBeforeOrEqual`, and `isAfterOrEqual` compare with another date.
+
+```php
+$date = LocalDate::of(year: 2026, month: 5, day: 23);
+$date->isBefore(other: LocalDate::of(year: 2026, month: 6, day: 10)); # true
+```
 
 ### TimeOfDay
 
-An hour and a minute, from 00:00 to 23:59, without date and without timezone. Use it for opening hours and schedules.
+An hour and a minute, from 00:00 to 23:59, without date and without timezone, for opening hours and schedules. Both are
+public properties, `hour` and `minute`.
+
+#### from
+
+Creates a time of day from the hour and the minute.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\TimeOfDay;
-
-$opensAt = TimeOfDay::from(hour: 8, minute: 30);
-$closesAt = TimeOfDay::fromString(value: '18:00:00');
-
-$opensAt->hour;                                         # 8
-$opensAt->minute;                                       # 30
-$opensAt->toString();                                   # 08:30
-$opensAt->isBefore(other: $closesAt);                   # true
-$opensAt->durationUntil(other: $closesAt)->toMinutes(); # 570
+TimeOfDay::from(hour: 8, minute: 30)->toString(); # 08:30
 ```
 
-| Method                                                             | Result                                                             |
-|--------------------------------------------------------------------|--------------------------------------------------------------------|
-| `from(int $hour, int $minute)`                                     | Raises `InvalidTimeOfDay` when out of range.                       |
-| `fromString(string $value)`                                        | Reads `HH:MM` and `HH:MM:SS`. Seconds are discarded.               |
-| `fromInstant(Instant $instant)`                                    | Always in UTC. For another timezone, use `Instant::toTimeOfDay()`. |
-| `midnight()`, `noon()`                                             | `00:00` and `12:00`.                                               |
-| `isBefore()`, `isAfter()`, `isBeforeOrEqual()`, `isAfterOrEqual()` | `bool`. Each takes another `TimeOfDay`.                            |
-| `durationUntil(TimeOfDay $other)`                                  | The other must be later, or it raises `InvalidTimeOfDay`.          |
-| `toDuration()`                                                     | The `Duration` since `00:00`.                                      |
-| `toMinutesSinceMidnight()`                                         | The minutes since `00:00`.                                         |
-| `toString()`                                                       | `HH:MM`.                                                           |
+Raises `InvalidTimeOfDay` when the hour or the minute is out of range.
 
-`durationUntil` does not cross midnight, so it does not measure from 22:00 to 06:00.
+#### fromString
+
+Reads `HH:MM` and `HH:MM:SS`, the format of many databases. **The seconds are discarded.**
+
+```php
+TimeOfDay::fromString(value: '18:45:10')->toString(); # 18:45
+```
+
+Raises `InvalidTimeOfDay` when the text has another format or is out of range. The hour needs two digits.
+
+#### fromInstant
+
+Returns the time of day of an instant in UTC. For another timezone, use [toTimeOfDay](#tolocaldate-and-totimeofday).
+
+```php
+TimeOfDay::fromInstant(instant: Instant::fromString(value: '2026-02-17T14:30:00Z'))->toString(); # 14:30
+```
+
+#### midnight and noon
+
+Create `00:00` and `12:00`.
+
+```php
+TimeOfDay::midnight()->toString(); # 00:00
+TimeOfDay::noon()->toString();     # 12:00
+```
+
+#### Comparing times
+
+`isBefore`, `isAfter`, `isBeforeOrEqual`, and `isAfterOrEqual` compare with another time of day.
+
+```php
+TimeOfDay::from(hour: 8, minute: 30)->isBefore(other: TimeOfDay::noon()); # true
+```
+
+#### durationUntil
+
+Returns the [Duration](#duration) until a later time of the same day.
+
+```php
+$opensAt = TimeOfDay::from(hour: 8, minute: 30);
+$opensAt->durationUntil(other: TimeOfDay::from(hour: 18, minute: 0))->toMinutes(); # 570
+```
+
+Raises `InvalidTimeOfDay` when the other time is not later. It does not cross midnight, so it does not measure from
+22:00 to 06:00.
+
+#### Converting times
+
+| Method                     | For `08:30`                                                    |
+|----------------------------|----------------------------------------------------------------|
+| `toString()`               | `08:30`                                                        |
+| `toDuration()`             | A [Duration](#duration) of 30600 seconds, counted from `00:00` |
+| `toMinutesSinceMidnight()` | `510`                                                          |
 
 ### DayOfWeek
 
-An enum that follows ISO 8601, from `Monday` with value 1 to `Sunday` with value 7.
+An enum that follows ISO 8601, from `Monday` with value 1 to `Sunday` with value 7. To get the day of a date, use
+[dayOfWeek](#reading-the-parts).
+
+#### fromInstant
+
+Returns the day of the week of an instant in UTC. For another timezone, use
+`$instant->toLocalDate(zone: $zone)->dayOfWeek()`.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\DayOfWeek;
-use TinyBlocks\Time\Instant;
-
-$instant = Instant::fromString(value: '2026-02-17T10:30:00+00:00');
-$day = DayOfWeek::fromInstant(instant: $instant);
-
-$day->name;                                              # Tuesday
-$day->value;                                             # 2
-$day->isWeekday();                                       # true
-$day->isWeekend();                                       # false
-DayOfWeek::Friday->distanceTo(other: DayOfWeek::Monday); # 3
+$day = DayOfWeek::fromInstant(instant: Instant::fromString(value: '2026-02-17T10:30:00Z'));
+$day->name;  # Tuesday
+$day->value; # 2
 ```
 
-`fromInstant` uses the day in UTC. For another timezone, use `$instant->toLocalDate(zone: $zone)->dayOfWeek()`.
-`distanceTo` counts the days forward, from 0 to 6.
+#### isWeekday and isWeekend
+
+Tell whether the day is from Monday to Friday, or is Saturday or Sunday.
+
+```php
+DayOfWeek::Monday->isWeekday(); # true
+DayOfWeek::Monday->isWeekend(); # false
+```
+
+#### distanceTo
+
+Counts the days forward until another day of the week, from 0 to 6.
+
+```php
+DayOfWeek::Friday->distanceTo(other: DayOfWeek::Monday); # 3
+DayOfWeek::Monday->distanceTo(other: DayOfWeek::Monday); # 0
+```
 
 ### Timezone
 
-A valid [IANA timezone](https://www.iana.org/time-zones) identifier.
+A valid [IANA timezone](https://www.iana.org/time-zones) identifier. The public property `value` and the method
+`toString` return it.
+
+#### from
+
+Creates a timezone from its identifier.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Timezone;
-
-$timezone = Timezone::from(identifier: 'America/Sao_Paulo');
-
-$timezone->value;                       # America/Sao_Paulo
-$timezone->toString();                  # America/Sao_Paulo
-$timezone->toDateTimeZone()->getName(); # America/Sao_Paulo
-Timezone::utc()->value;                 # UTC
+Timezone::from(identifier: 'America/Sao_Paulo')->toString(); # America/Sao_Paulo
 ```
 
-An offset such as `+03:00`, an abbreviation such as `PDT` and an identifier in another case raise `InvalidTimezone`.
-Former names such as `Asia/Calcutta` are accepted and kept, but they are not equal to the current name `Asia/Kolkata`.
+A former name, such as `Asia/Calcutta`, is accepted and kept. It is not equal to the current name, `Asia/Kolkata`.
+
+Raises `InvalidTimezone` for an offset such as `+03:00`, an abbreviation such as `PDT`, and an identifier in another
+case.
+
+#### utc
+
+Creates the UTC timezone.
+
+```php
+Timezone::utc()->value; # UTC
+```
+
+#### toDateTimeZone
+
+Converts to a native `DateTimeZone`.
+
+```php
+Timezone::from(identifier: 'Asia/Tokyo')->toDateTimeZone()->getName(); # Asia/Tokyo
+Timezone::from(identifier: 'CET')->toDateTimeZone()->getName();        # Europe/Brussels
+```
+
+PHP reads `CET`, `EET`, `MET`, and `WET` without daylight saving time. For these four, the result has the name of an
+equivalent location, which has the right offset all year.
 
 ### Timezones
 
-An immutable collection of `Timezone`, for example the ones your application supports.
+An immutable collection of [Timezone](#timezone), for example the ones your application supports. The searches compare
+the text of the identifier, so a former name does not find the current one.
+
+#### from and fromStrings
+
+Create the collection from `Timezone` objects or from identifiers.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Timezones;
-
-$supported = Timezones::fromStrings('America/Sao_Paulo', 'Asia/Tokyo');
-
-$supported->contains(iana: 'Asia/Tokyo');                       # true
-$supported->findByIdentifierOrUtc(iana: 'Europe/Paris')->value; # UTC
-$supported->toStrings();                                        # ["America/Sao_Paulo","Asia/Tokyo"]
+Timezones::from(Timezone::utc(), Timezone::from(identifier: 'Asia/Tokyo'))->count(); # 2
+Timezones::fromStrings('UTC', 'Asia/Tokyo')->count();                                # 2
 ```
 
-| Method                                | Result                                                          |
-|---------------------------------------|-----------------------------------------------------------------|
-| `from(Timezone ...$timezones)`        | Creates the collection from objects.                            |
-| `fromStrings(string ...$identifiers)` | Raises `InvalidTimezone` if any identifier is not valid.        |
-| `all()`                               | The list of `Timezone`.                                         |
-| `count()`                             | The number of timezones.                                        |
-| `contains(string $iana)`              | `bool`.                                                         |
-| `findByIdentifier(string $iana)`      | The `Timezone`, or `null`.                                      |
-| `findByIdentifierOrUtc(string $iana)` | The `Timezone`, or UTC, even when UTC is not in the collection. |
-| `toStrings()`                         | The list of identifiers.                                        |
+`fromStrings` raises `InvalidTimezone` when an identifier is not valid.
 
-### WallClock
+#### contains
 
-A source of the current moment. Receive a `WallClock` instead of calling `Instant::now()`, and a test can choose the
-moment. `SystemWallClock` is the implementation for production.
+Tells whether an identifier is in the collection.
+
+```php
+Timezones::fromStrings('UTC', 'Asia/Tokyo')->contains(iana: 'Asia/Tokyo'); # true
+```
+
+#### findByIdentifier
+
+Returns the `Timezone` with that identifier, or `null`.
+
+```php
+$supported = Timezones::fromStrings('America/Sao_Paulo', 'Asia/Tokyo');
+$supported->findByIdentifier(iana: 'Asia/Tokyo')->value; # Asia/Tokyo
+$supported->findByIdentifier(iana: 'Europe/Paris');      # null
+```
+
+#### findByIdentifierOrUtc
+
+Returns UTC instead of `null` when there is none, even if UTC is not in the collection.
+
+```php
+$supported = Timezones::fromStrings('America/Sao_Paulo', 'Asia/Tokyo');
+$supported->findByIdentifierOrUtc(iana: 'Europe/Paris')->value; # UTC
+```
+
+#### Reading the collection
+
+| Method        | Returns                         |
+|---------------|---------------------------------|
+| `all()`       | The list of `Timezone` objects. |
+| `count()`     | The number of timezones.        |
+| `toStrings()` | The list of identifiers.        |
+
+```php
+Timezones::fromStrings('UTC', 'Asia/Tokyo')->toStrings(); # ['UTC', 'Asia/Tokyo']
+```
+
+### Current moment
+
+Receive a clock instead of calling `Instant::now()`, and a test can choose the moment.
+
+#### WallClock
+
+The contract, with one method, `now`, that returns an [Instant](#instant). `SystemWallClock` is the implementation for
+production, and reads the clock of the operating system.
+
+```php
+new SystemWallClock()->now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
+```
+
+#### Fixing the moment
+
+In a test, implement `WallClock` with the moment you need.
 
 ```php
 <?php
@@ -427,7 +739,6 @@ moment. `SystemWallClock` is the implementation for production.
 declare(strict_types=1);
 
 use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\SystemWallClock;
 use TinyBlocks\Time\WallClock;
 
 final readonly class FixedWallClock implements WallClock
@@ -442,72 +753,108 @@ final readonly class FixedWallClock implements WallClock
     }
 }
 
-$production = new SystemWallClock();
-$test = new FixedWallClock(moment: Instant::fromString(value: '2026-02-17T10:30:00+00:00'));
+$clock = new FixedWallClock(moment: Instant::fromString(value: '2026-02-17T10:30:00Z'));
 
-$test->now()->toIso8601(); # 2026-02-17T10:30:00+00:00
+$clock->now()->toIso8601(); # 2026-02-17T10:30:00+00:00
 ```
 
-### Stopwatch
+#### Adapting a PSR-20 clock
 
-Measures how long code takes. It reads a `MonotonicClock`, which never moves backward when the system clock is adjusted.
-Do not measure with two calls to `Instant::now()`, because the system clock can change between them.
+One class cannot implement both contracts, because the `now` of PSR-20 returns a `DateTimeImmutable`. Wrap the clock in
+an adapter. The `psr/clock` package is not installed with this library.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use TinyBlocks\Time\Stopwatch;
-use TinyBlocks\Time\SystemMonotonicClock;
+use Psr\Clock\ClockInterface;
+use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\WallClock;
 
-$stopwatch = Stopwatch::start(clock: new SystemMonotonicClock());
+final readonly class PsrWallClock implements WallClock
+{
+    public function __construct(private ClockInterface $clock)
+    {
+    }
 
-usleep(1500);
-
-$elapsed = $stopwatch->elapsed();
-
-$elapsed->nanoseconds;      # 1562345, for example
-$elapsed->toMilliseconds(); # 1.56, for example
+    public function now(): Instant
+    {
+        return Instant::fromString(value: $this->clock->now()->format('Y-m-d\TH:i:s.uP'));
+    }
+}
 ```
 
-`elapsed()` does not stop the stopwatch. Each call measures from the same start. `toMilliseconds()` rounds to two
-decimal places.
+### Measuring
 
-| Type                                         | Purpose                                                                    |
-|----------------------------------------------|----------------------------------------------------------------------------|
-| `MonotonicClock`                             | The contract, with `nanoseconds()`. Implement it to control time in tests. |
-| `SystemMonotonicClock`                       | The implementation for production.                                         |
-| `Elapsed::fromNanoseconds(int $nanoseconds)` | Creates an `Elapsed` from an interval you already have.                    |
+Do not measure how long code takes with two calls to `Instant::now()`, because the system clock can be adjusted between
+them. A stopwatch reads a clock that never moves backward.
 
-A value of `nanoseconds()` is not a date. Only the difference between two readings of the same clock has a meaning.
+#### Stopwatch
+
+`start` begins the measurement, and `elapsed` returns the time since then as an [Elapsed](#elapsed). It does not stop
+the stopwatch, so each call measures from the same start.
+
+```php
+$stopwatch = Stopwatch::start(clock: new SystemMonotonicClock());
+usleep(1500);
+$stopwatch->elapsed()->toMilliseconds(); # 1.56, for example
+```
+
+#### Elapsed
+
+An interval in nanoseconds, in the public property `nanoseconds`. `toMilliseconds` rounds it to two decimal places.
+Create one with `fromNanoseconds` when you already have the interval.
+
+```php
+Elapsed::fromNanoseconds(nanoseconds: 1562345)->toMilliseconds(); # 1.56
+```
+
+#### MonotonicClock
+
+The contract that the stopwatch reads, with one method, `nanoseconds`. `SystemMonotonicClock` is the implementation for
+production. Implement the contract to control the time in a test.
+
+```php
+$clock = new SystemMonotonicClock();
+$startedAt = $clock->nanoseconds();
+$clock->nanoseconds() - $startedAt; # 1250, for example
+```
+
+A reading is not a date. Only the difference between two readings of the same clock has a meaning.
 
 ### Equality
 
-Values are compared by content with `equals`, never by instance. `hashCode` returns the same text for equal values, so
-it can be an array key.
+Values are compared by content, never by instance. `Instant`, `Duration`, `Period`, `LocalDate`, `TimeOfDay`,
+`Timezone`, and `Elapsed` have both methods. `DayOfWeek` is an enum, so compare it with `===`.
+
+#### equals
+
+Tells whether two values have the same type and the same content, however each one was created.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-
-$utc = Instant::fromString(value: '2026-02-17T08:27:21+00:00');
-$saoPaulo = Instant::fromString(value: '2026-02-17T05:27:21-03:00');
-
-$utc->equals(other: $saoPaulo);             # true
-$utc->hashCode() === $saoPaulo->hashCode(); # true
+$utc = Instant::fromString(value: '2026-02-17T08:27:21Z');
+$utc->equals(other: Instant::fromString(value: '2026-02-17T05:27:21-03:00')); # true
+$utc->equals(other: Instant::fromString(value: '2026-02-17T08:27:21.5Z'));    # false
 ```
 
-Every type in the table of [How to use](#how-to-use) has both methods, except `DayOfWeek`, an enum that you compare with
-`===`. The microseconds count in the comparison of an `Instant`, even when `toIso8601()` does not show them.
+The microseconds count, even when [toIso8601](#toiso8601) does not show them.
 
-### JSON and mapper
+#### hashCode
+
+Returns a text that is the same for equal values, so it can be the key of an array.
+
+```php
+$date = LocalDate::of(year: 2026, month: 2, day: 17);
+$date->hashCode() === LocalDate::fromString(value: '2026-02-17')->hashCode(); # true
+```
+
+### Serializing
 
 `json_encode` and [tiny-blocks/mapper](https://github.com/tiny-blocks/mapper), installed with this library, write the
 same form.
+
+#### JSON
 
 | Type        | JSON                                                                    |
 |-------------|-------------------------------------------------------------------------|
@@ -521,7 +868,48 @@ same form.
 | `Timezones` | `{"timezones":["UTC","Asia/Tokyo"]}`                                    |
 | `Elapsed`   | `1500000`, in nanoseconds                                               |
 
-An `Instant` loses its fraction of a second in this form. To keep it in the mapper, register a codec with microseconds.
+```php
+json_encode(['day' => DayOfWeek::Tuesday, 'length' => Duration::fromMinutes(minutes: 30)]); # {"day":2,"length":1800}
+```
+
+**An `Instant` loses its fraction of a second in this form.** To send it, encode the text of
+[`toIso8601`](#toiso8601) with `Precision::Microseconds`.
+
+#### Mapper
+
+Builds your objects from arrays or JSON, and writes them back.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\LocalDate;
+
+final readonly class Course
+{
+    public function __construct(public LocalDate $startsOn, public Duration $duration)
+    {
+    }
+}
+
+$mapper = Mapper::create();
+$course = $mapper->toObject(type: Course::class, source: '{"startsOn":"2026-05-23","duration":5400}');
+
+$course->duration->toMinutes();   # 90
+$mapper->toJson(source: $course); # {"startsOn":"2026-05-23","duration":5400}
+```
+
+The values go through the same factories as in your code and raise the same exceptions, so an hour of 99 raises
+`InvalidTimeOfDay`. A `Period` or a `TimeOfDay` with a missing part raises
+`TinyBlocks\Mapper\Exceptions\UnmappableSource`.
+
+#### Keeping microseconds
+
+Register a codec for `Instant` to keep the fraction of a second in a mapper. It replaces the default form in that mapper
+only.
 
 ```php
 <?php
@@ -540,69 +928,55 @@ final readonly class Event
     }
 }
 
-$source = '{"name":"launch","occurredAt":"2026-02-17T10:30:00.123456+00:00"}';
-
-$mapper = Mapper::create();
-$mapper->toJson(source: $mapper->toObject(type: Event::class, source: $source));
-# {"name":"launch","occurredAt":"2026-02-17T10:30:00+00:00"}
-
-$precise = $mapper->withMapping(
+$mapper = Mapper::create()->withMapping(
     type: Instant::class,
     mapping: Codec::from(
         decode: static fn(string $value): Instant => Instant::fromString(value: $value),
         encode: static fn(Instant $instant): string => $instant->toIso8601(precision: Precision::Microseconds)
     )
 );
-$precise->toJson(source: $precise->toObject(type: Event::class, source: $source));
+$source = '{"name":"launch","occurredAt":"2026-02-17T10:30:00.123456+00:00"}';
+
+$mapper->toJson(source: $mapper->toObject(type: Event::class, source: $source));
 # {"name":"launch","occurredAt":"2026-02-17T10:30:00.123456+00:00"}
 ```
 
-When the mapper reads, it validates `Instant` and `LocalDate`. It fills `Duration`, `Period`, `TimeOfDay` and `Timezone`
-without the checks of their factories, so an hour of 99 passes. For input you do not trust, read the plain values and
-call the factories. The mapper cannot read `Timezones`. Use `Timezones::fromStrings()`.
-
-### Exceptions
-
-All of them are in `TinyBlocks\Time\Exceptions` and extend `InvalidArgumentException`.
-
-| Exception          | Raised when                                                                        |
-|--------------------|------------------------------------------------------------------------------------|
-| `InvalidInstant`   | A text is not a moment, or the moment is out of range.                             |
-| `InvalidLocalDate` | A date does not exist or is outside the years 1 to 9999.                           |
-| `InvalidPeriod`    | A period would have its start at or after its end.                                 |
-| `InvalidSeconds`   | A duration would be negative or too large, or is divided by zero.                  |
-| `InvalidTimeOfDay` | A time is malformed or out of range, or `durationUntil` receives a time not later. |
-| `InvalidTimezone`  | An identifier is not an IANA timezone.                                             |
+A `Period` that starts and ends within the same second needs this codec. Without the fraction, its two bounds are
+written as the same moment, and reading them raises `InvalidPeriod`.
 
 ## FAQ
 
-### 01. How do I create an Instant from a DateTimeImmutable or a PSR-20 clock?
+### 01. Is adding one day the same as adding 24 hours?
 
-Format it with the microseconds and the offset, and give the text to `fromString`. Wrap this line in a `WallClock` to
-use a PSR-20 clock.
+Not when the clocks change. `Duration::fromDays(days: 1)` is always 24 hours. To keep the wall clock, shift the date and
+return to an instant in the timezone.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use TinyBlocks\Time\Instant;
+use TinyBlocks\Time\Duration;
+use TinyBlocks\Time\LocalDate;
+use TinyBlocks\Time\TimeOfDay;
+use TinyBlocks\Time\Timezone;
 
-$dateTime = new DateTimeImmutable('2026-02-17 10:30:00.5', new DateTimeZone('America/Sao_Paulo'));
+$newYork = Timezone::from(identifier: 'America/New_York');
+$saturday = LocalDate::of(year: 2026, month: 3, day: 7);
+$noon = $saturday->atTime(time: TimeOfDay::noon(), zone: $newYork);
 
-Instant::fromString(value: $dateTime->format('Y-m-d\TH:i:s.uP'))->toIso8601(); # 2026-02-17T13:30:00+00:00
+$later = $noon->plus(duration: Duration::fromDays(days: 1));
+$nextDay = $saturday->plusDays(days: 1)->atTime(time: TimeOfDay::noon(), zone: $newYork);
+
+$later->toTimeOfDay(zone: $newYork)->toString();   # 13:00
+$nextDay->toTimeOfDay(zone: $newYork)->toString(); # 12:00
 ```
 
-### 02. How do I store an Instant in a database column?
+### 02. Should I use Duration or Elapsed?
 
-Write it in UTC with `$instant->toDateTimeImmutable()->format('Y-m-d H:i:s.u')`, and read the column back with
-`Instant::fromString()`. The column needs six fraction digits, such as `DATETIME(6)` in MySQL, or the microseconds are
-lost. If the database converts timestamps to the timezone of the session, set the session to UTC.
-
-### 03. Is adding one day the same as adding 24 hours?
-
-Not when the clocks change. `Duration::fromDays(days: 1)` is always 24 hours. To keep the wall clock, shift the date
-with `LocalDate::plusDays()` and return to an instant with `atTime()` in the timezone.
+Use `Duration` for time that your domain talks about, such as a meeting of 90 minutes or a token that expires in one
+hour. It counts seconds and works with `Instant` and `Period`. Use `Elapsed` for the result of a measurement, where a
+second is too coarse.
 
 ## License
 

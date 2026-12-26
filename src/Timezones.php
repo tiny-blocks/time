@@ -9,11 +9,13 @@ use JsonSerializable;
 use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Collection\KeyPreservation;
+use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
 
 /**
  * Immutable collection of Timezone objects.
  */
+#[Factory(method: 'from')]
 final readonly class Timezones implements Countable, JsonSerializable
 {
     private function __construct(private Collectible $timezones)
