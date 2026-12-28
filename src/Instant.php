@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use JsonSerializable;
+use TinyBlocks\Mapper\ConfigurableScalar;
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
@@ -29,10 +32,14 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  *
  * <p>The latest supported moment is 9999-12-31T23:59:59.999999+00:00, because a later year does not fit the
  * four digits of the canonical text. The earliest is the lowest Unix timestamp an integer holds. An operation
- * that would leave this range throws instead of returning an Instant that cannot be read back.</p>
+ * that would leave this range throws. An instant before the year 0000 is written with a signed year, a text that
+ * {@see Instant::fromString()} does not read.</p>
+ *
+ * <p>The mapper writes the text of {@see Instant::toIso8601()} in seconds, or in microseconds under
+ * {@see Configuration::preservingMicroseconds()}. Both texts are read back.</p>
  */
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
-final readonly class Instant implements ValueObject, JsonSerializable
+final readonly class Instant implements ValueObject, JsonSerializable, ConfigurableScalar
 {
     use ValueObjectBehavior;
 
@@ -47,14 +54,17 @@ final readonly class Instant implements ValueObject, JsonSerializable
      */
     public static function now(): Instant
     {
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: new DateTimeImmutable()));
+        return new Instant(canonical: IsoMoment::current());
     }
 
     /**
      * Creates an Instant from a date-time string.
      *
      * <p>Two formats are read: the RFC 3339 format with an explicit offset, <code>Z</code> or from
-     * <code>-23:59</code> to <code>+23:59</code>, and the database format without an offset, read in UTC. A
+     * <code>-23:59</code> to <code>+23:59</code>, and the database format, with a space between the date and the
+     * time. A database text without an offset is read in UTC, and its offset may be the hour alone, such as
+     * <code>+00</code>. Without an offset, its month, day, and hour may have one digit, such as
+     * <code>2026-2-7 8:27:21</code>, and any number of spaces and tabs may separate the date from the time. A
      * fraction of a second may have any number of digits. The ones after the sixth are discarded, never
      * rounded.</p>
      *
@@ -64,10 +74,40 @@ final readonly class Instant implements ValueObject, JsonSerializable
      */
     public static function fromString(string $value): Instant
     {
-        $decoder = TextDecoder::create();
-        $datetime = $decoder->decode(value: $value);
+        return (Instant::tryFromString(value: $value) ?? throw TextDecoder::refusalOf(value: $value));
+    }
 
-        return new Instant(canonical: IsoMoment::canonicalize(datetime: $datetime));
+    /**
+     * Creates an Instant from a native date-time.
+     *
+     * <p>The inverse of {@see Instant::toDateTimeImmutable()}. The moment and its microseconds are kept, whatever
+     * the timezone of the date-time.</p>
+     *
+     * @param DateTimeInterface $dateTime The date-time to read. It is not changed.
+     * @return Instant The created Instant, normalized to UTC.
+     * @throws InvalidInstant If the moment falls after the year 9999.
+     */
+    public static function fromDateTime(DateTimeInterface $dateTime): Instant
+    {
+        return new Instant(canonical: IsoMoment::canonicalize(dateTime: $dateTime));
+    }
+
+    /**
+     * Creates an Instant from a date-time string, or returns null when the string is refused.
+     *
+     * <p>Reads exactly what {@see Instant::fromString()} reads. Use it when a text that is not a date-time is an
+     * expected answer.</p>
+     *
+     * @param string $value A date-time string in a supported format (e.g. 2026-02-17T10:30:00+00:00).
+     * @return Instant|null The created Instant, or null where {@see Instant::fromString()} throws.
+     */
+    public static function tryFromString(string $value): ?Instant
+    {
+        $canonical = TextDecoder::decode(value: $value);
+
+        return !is_null($canonical) && IsoMoment::covers(canonical: $canonical)
+            ? new Instant(canonical: $canonical)
+            : null;
     }
 
     /**
@@ -79,7 +119,7 @@ final readonly class Instant implements ValueObject, JsonSerializable
      */
     public static function fromUnixSeconds(int $seconds): Instant
     {
-        return new Instant(canonical: IsoMoment::compose(seconds: $seconds, microseconds: 0));
+        return new Instant(canonical: IsoMoment::fromSeconds(seconds: $seconds));
     }
 
     /**
@@ -130,6 +170,25 @@ final readonly class Instant implements ValueObject, JsonSerializable
     public function isBefore(Instant $other): bool
     {
         return IsoMoment::compare(left: $this->canonical, right: $other->canonical) < 0;
+    }
+
+    public function toScalar(Configuration $configuration): string
+    {
+        return $configuration->preservesMicroseconds()
+            ? $this->toIso8601(precision: Precision::Microseconds)
+            : $this->toIso8601();
+    }
+
+    /**
+     * Compares this instant with another, for sorting.
+     *
+     * @param Instant $other The instant to compare against.
+     * @return int A negative number, zero, or a positive number when this instant is before, the same moment as,
+     *             or after the other.
+     */
+    public function compareTo(Instant $other): int
+    {
+        return IsoMoment::compare(left: $this->canonical, right: $other->canonical);
     }
 
     /**
@@ -216,7 +275,7 @@ final readonly class Instant implements ValueObject, JsonSerializable
      * day, including microseconds, is preserved, and the result is normalized back to UTC.</p>
      *
      * <p>When the resulting local wall time does not exist in the zone because of a spring-forward
-     * gap, PHP's own resolution is adopted, shifting the time forward by the gap. For example, an
+     * gap, the time moves forward by the length of the gap, as in {@see LocalDate::atTime()}. For example, an
      * instant whose local time is 2026-02-08 02:30 in America/New_York, plus 1 month, targets the
      * non-existent local 2026-03-08 02:30 and resolves to 2026-03-08 03:30 -04:00, which is the
      * instant 2026-03-08T07:30:00+00:00.</p>
@@ -308,8 +367,8 @@ final readonly class Instant implements ValueObject, JsonSerializable
     /**
      * Returns the instant as a JSON string, the text of {@see Instant::toIso8601()}.
      *
-     * <p>The text has second precision and is the one the mapper writes, so a fraction of a second is not part
-     * of it. To send the fraction, encode {@see Instant::toIso8601()} with {@see Precision::Microseconds}.</p>
+     * <p>The text has second precision and is the one the mapper writes by default, so a fraction of a second is
+     * not part of it. To send the fraction, encode {@see Instant::toIso8601()} with {@see Precision::Microseconds}.</p>
      *
      * @return string The ISO 8601 representation in UTC, in seconds.
      */
@@ -337,6 +396,21 @@ final readonly class Instant implements ValueObject, JsonSerializable
     public function isAfterOrEqual(Instant $other): bool
     {
         return IsoMoment::compare(left: $this->canonical, right: $other->canonical) >= 0;
+    }
+
+    /**
+     * Returns the Instant as a database text, in UTC and with microseconds.
+     *
+     * <p>The text has no offset, as a column without a timezone needs, such as <code>DATETIME(6)</code>. A column
+     * that has a timezone, such as <code>TIMESTAMPTZ</code>, would read it in the timezone of the session and could
+     * store another moment without an error. For such a column, write {@see Instant::toIso8601()} with
+     * {@see Precision::Microseconds}, which carries the offset.</p>
+     *
+     * @return string The text in UTC, e.g. 2026-02-17 08:27:21.106011, which {@see Instant::fromString()} reads back.
+     */
+    public function toDatabaseText(): string
+    {
+        return substr_replace(substr($this->canonical, 0, -6), ' ', -16, 1);
     }
 
     /**

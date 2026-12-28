@@ -6,7 +6,9 @@ namespace Test\TinyBlocks\Time\Unit;
 
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\Event;
+use Test\TinyBlocks\Time\Models\Milestones;
 use TinyBlocks\Mapper\Codec;
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
@@ -39,6 +41,18 @@ final class InstantSerializationTest extends TestCase
 
         /** @Then the instant equals the same moment expressed in UTC */
         self::assertEquals(Instant::fromString(value: '2026-02-17T16:30:00+00:00'), $instant);
+    }
+
+    public function testToScalarWhenConfigurationIsTheDefaultThenTextIsInSeconds(): void
+    {
+        /** @Given an instant with a fraction of a second */
+        $instant = Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00');
+
+        /** @When its scalar is asked under the default configuration */
+        $scalar = $instant->toScalar(configuration: Configuration::default());
+
+        /** @Then the fraction is left out */
+        self::assertSame('2026-02-17T10:30:00+00:00', $scalar);
     }
 
     public function testToObjectWhenInstantFromInvalidStringThenThrowsInvalidInstant(): void
@@ -89,5 +103,29 @@ final class InstantSerializationTest extends TestCase
         /** @And the event rebuilt from it holds the same instant */
         $rebuilt = $mapper->toObject(type: Event::class, source: $array);
         self::assertTrue($event->occurredAt->equals(other: $rebuilt->occurredAt));
+    }
+
+    public function testToArrayWhenMicrosecondsArePreservedThenEveryInstantOfAListIsReadBack(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @And a list of instants within the same second */
+        $milestones = Milestones::createFrom(elements: [
+            Instant::fromString(value: '2026-02-17T10:30:00.000001+00:00'),
+            Instant::fromString(value: '2026-02-17T10:30:00.123456+00:00')
+        ]);
+
+        /** @When the list is written with its microseconds */
+        $written = $mapper->toArray(
+            source: $milestones,
+            configuration: Configuration::default()->preservingMicroseconds()
+        );
+
+        /** @Then each fraction is written */
+        self::assertSame(['2026-02-17T10:30:00.000001+00:00', '2026-02-17T10:30:00.123456+00:00'], $written);
+
+        /** @And the list read from it holds the same instants */
+        self::assertTrue($milestones->equals(other: $mapper->toObject(type: Milestones::class, source: $written)));
     }
 }

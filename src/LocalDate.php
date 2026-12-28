@@ -85,14 +85,25 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
      */
     public static function fromString(string $value): LocalDate
     {
+        return (LocalDate::tryFromString(value: $value)
+            ?? throw InvalidLocalDate::becauseValueIsInvalid(value: $value));
+    }
+
+    /**
+     * Creates a LocalDate from an ISO 8601 date string, or returns null when the string is refused.
+     *
+     * <p>Reads exactly what {@see LocalDate::fromString()} reads. Use it when a text that is not a date is an
+     * expected answer.</p>
+     *
+     * @param string $value A date string in YYYY-MM-DD format (e.g. "2026-05-23").
+     * @return LocalDate|null The created local date, or null where {@see LocalDate::fromString()} throws.
+     */
+    public static function tryFromString(string $value): ?LocalDate
+    {
         $isCalendarDate = preg_match(self::DATE_PATTERN, $value, $matches) === 1
             && checkdate((int)$matches['month'], (int)$matches['day'], (int)$matches['year']);
 
-        if (!$isCalendarDate) {
-            throw InvalidLocalDate::becauseValueIsInvalid(value: $value);
-        }
-
-        return new LocalDate(canonical: $value);
+        return $isCalendarDate ? new LocalDate(canonical: $value) : null;
     }
 
     /**
@@ -178,6 +189,18 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
     }
 
     /**
+     * Compares this date with another, for sorting.
+     *
+     * @param LocalDate $other The date to compare against.
+     * @return int A negative number, zero, or a positive number when this date is before, equal to,
+     *             or after the other.
+     */
+    public function compareTo(LocalDate $other): int
+    {
+        return ($this->canonical <=> $other->canonical);
+    }
+
+    /**
      * Returns the day of the week for this date.
      *
      * @return DayOfWeek The day of the week (Monday through Sunday).
@@ -185,6 +208,20 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
     public function dayOfWeek(): DayOfWeek
     {
         return DayOfWeek::from((int)gmdate('N', CivilSeconds::of(canonical: $this->canonical)));
+    }
+
+    /**
+     * Returns the number of days from this date to another.
+     *
+     * <p>The count is signed, unlike {@see Instant::durationUntil()}. Shifting this date with
+     * {@see LocalDate::plusDays()} by the result gives the other date.</p>
+     *
+     * @param LocalDate $other The date to count the days to.
+     * @return int The number of days, negative when the other date is earlier than this one.
+     */
+    public function daysUntil(LocalDate $other): int
+    {
+        return IsoDate::daysBetween(from: $this->canonical, to: $other->canonical);
     }
 
     /**

@@ -455,6 +455,25 @@ final class PeriodTest extends TestCase
         self::assertSame(30, $duration->toMinutes());
     }
 
+    public function testFromWhenBoundsAreInTheSameSecondThenMessageTellsThemApart(): void
+    {
+        /** @Given an Instant in the second half of a second */
+        $from = Instant::fromString(value: '2026-02-17T10:00:00.5Z');
+
+        /** @And an earlier Instant of the same second */
+        $to = Instant::fromString(value: '2026-02-17T10:00:00.2Z');
+
+        /** @Then the message of the exception should show the fraction of both */
+        $this->expectException(InvalidPeriod::class);
+        $template = 'Period start <%s> must be strictly before end <%s>.';
+        $this->expectExceptionMessage(
+            sprintf($template, '2026-02-17T10:00:00.500000+00:00', '2026-02-17T10:00:00.200000+00:00')
+        );
+
+        /** @When creating a Period from them */
+        Period::from(from: $from, to: $to);
+    }
+
     public function testStartingAtWhenDurationCrossesDayBoundaryThenEndsOnNextDay(): void
     {
         /** @Given a start near midnight */

@@ -20,8 +20,8 @@ final readonly class ZonedMoment
         private DateTimeZone $zone,
         private int $offset,
         private int $seconds,
-        private int $secondOfDay,
-        private int $microseconds
+        private string $canonical,
+        private int $secondOfDay
     ) {
     }
 
@@ -35,8 +35,8 @@ final readonly class ZonedMoment
             zone: $zone,
             offset: $offset,
             seconds: $seconds,
-            secondOfDay: (($secondsFromMidnight + self::SECONDS_PER_DAY) % self::SECONDS_PER_DAY),
-            microseconds: IsoMoment::microsecondsOf(canonical: $canonical)
+            canonical: $canonical,
+            secondOfDay: (($secondsFromMidnight + self::SECONDS_PER_DAY) % self::SECONDS_PER_DAY)
         );
     }
 
@@ -54,9 +54,9 @@ final readonly class ZonedMoment
         $civilSeconds = (CivilSeconds::of(canonical: $date->toIso8601()) + $this->secondOfDay);
         $moment = CivilMoment::from(zone: $this->zone, civilSeconds: $civilSeconds);
 
-        return IsoMoment::compose(
+        return IsoMoment::at(
             seconds: ($moment->occurrenceAt(offset: $this->offset) ?? $moment->toEarliestUnixSeconds()),
-            microseconds: $this->microseconds
+            canonical: $this->canonical
         );
     }
 

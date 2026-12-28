@@ -31,6 +31,14 @@ final class IsoDate
         return $seconds >= self::LOWEST_SECONDS && $seconds <= self::HIGHEST_SECONDS;
     }
 
+    public static function daysBetween(string $from, string $to): int
+    {
+        return intdiv(
+            (CivilSeconds::of(canonical: $to) - CivilSeconds::of(canonical: $from)),
+            self::SECONDS_PER_DAY
+        );
+    }
+
     public static function fromSeconds(int $seconds): string
     {
         return gmdate(self::CANONICAL_FORMAT, $seconds);

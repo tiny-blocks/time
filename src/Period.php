@@ -15,6 +15,9 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 /**
  * Represents a half-open time interval [from, to) between two UTC instants.
  * The start is inclusive and the end is exclusive.
+ *
+ * <p>The mapper writes both bounds in seconds by default, so a period within one second is read back only when the
+ * mapper is configured to preserve the microseconds.</p>
  */
 #[Factory(method: 'from')]
 final readonly class Period implements ValueObject, JsonSerializable
@@ -97,7 +100,7 @@ final readonly class Period implements ValueObject, JsonSerializable
     }
 
     /**
-     * Returns the period as the structure the mapper writes.
+     * Returns the period as the structure the mapper writes by default.
      *
      * @return array{from: Instant, to: Instant} The bounds, each written as in {@see Instant::jsonSerialize()}.
      */

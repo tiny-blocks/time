@@ -23,10 +23,16 @@ final class InvalidInstant extends InvalidArgumentException
         );
     }
 
+    /**
+     * Creates an InvalidInstant signaling a text that is not a date-time in a supported format.
+     *
+     * @param string $value The refused text. Its control and non-ASCII bytes are escaped in the message.
+     * @return InvalidInstant The composed exception describing the refused text.
+     */
     public static function becauseValueCannotBeDecoded(string $value): InvalidInstant
     {
         $template = 'The value <%s> could not be decoded into a valid instant.';
 
-        return new InvalidInstant(message: sprintf($template, $value));
+        return new InvalidInstant(message: sprintf($template, addcslashes($value, "\0..\37\177..\377")));
     }
 }

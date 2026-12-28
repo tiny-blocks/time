@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\Appointment;
 use Test\TinyBlocks\Time\Models\Rental;
 use TinyBlocks\Mapper\Codec;
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Layout;
 use TinyBlocks\Mapper\Mapper;
@@ -89,6 +90,28 @@ final class MappedReadingTest extends TestCase
         self::assertTrue($appointment->acceptedZones->contains(iana: 'Asia/Tokyo'));
     }
 
+    #[DataProvider('preservedValuesDataProvider')]
+    public function testToObjectWhenMicrosecondsArePreservedThenTheValueIsReadBack(array $written, object $value): void
+    {
+        /** @Given a strict mapper */
+        $mapper = Mapper::create()->rejectingMissingKeys()->rejectingUnknownKeys();
+
+        /** @And a configuration that keeps the microseconds */
+        $configuration = Configuration::default()->preservingMicroseconds();
+
+        /** @When the written form is read and written again */
+        $actual = $mapper->toArray(
+            source: $mapper->toObject(type: $value::class, source: $written),
+            configuration: $configuration
+        );
+
+        /** @Then nothing is lost */
+        self::assertSame($written, $actual);
+
+        /** @And it is the form of the original value */
+        self::assertSame($written, $mapper->toArray(source: $value, configuration: $configuration));
+    }
+
     #[DataProvider('incompleteSourcesDataProvider')]
     public function testToObjectWhenSourceIsIncompleteThenUnmappableSourceIsRaised(string $type, array $source): void
     {
@@ -148,6 +171,24 @@ final class MappedReadingTest extends TestCase
 
         /** @When the value is read */
         $mapper->toObject(type: $type, source: $source);
+    }
+
+    public function testToArrayWhenMicrosecondsArePreservedThenEachColumnOfAPeriodIsReadBack(): void
+    {
+        /** @Given a mapper with a Layout on Rental */
+        $mapper = Mapper::create()->withMapping(type: Rental::class, mapping: Layout::from(paths: []));
+
+        /** @And the row of a rental shorter than a second */
+        $row = ['periodFrom' => '2026-02-17T10:00:00.100000+00:00', 'periodTo' => '2026-02-17T10:00:00.900000+00:00'];
+
+        /** @When the row is read and written again with its microseconds */
+        $actual = $mapper->toArray(
+            source: $mapper->toObject(type: Rental::class, source: $row),
+            configuration: Configuration::default()->preservingMicroseconds()
+        );
+
+        /** @Then the columns are the same */
+        self::assertSame($row, $actual);
     }
 
     public function testToObjectWhenPeriodIsShorterThanASecondThenTheWrittenBoundsAreRefused(): void
@@ -265,6 +306,48 @@ final class MappedReadingTest extends TestCase
             'Time with unknown keys' => [
                 ['hour' => 8, 'minute' => 30, 'second' => 15],
                 TimeOfDay::from(hour: 8, minute: 30)
+            ]
+        ];
+    }
+
+    public static function preservedValuesDataProvider(): array
+    {
+        $end = Instant::fromString(value: '2026-02-17T10:00:00.900000+00:00');
+        $start = Instant::fromString(value: '2026-02-17T10:00:00.123456+00:00');
+        $period = Period::from(from: $start, to: $end);
+
+        return [
+            'Period'      => [
+                ['from' => '2026-02-17T10:00:00.123456+00:00', 'to' => '2026-02-17T10:00:00.900000+00:00'],
+                $period
+            ],
+            'Instant'     => [['2026-02-17T10:00:00.123456+00:00'], $start],
+            'Appointment' => [
+                [
+                    'date'          => '2026-02-18',
+                    'time'          => ['hour' => 8, 'minute' => 30],
+                    'zone'          => 'America/Sao_Paulo',
+                    'period'        => [
+                        'from' => '2026-02-17T10:00:00.123456+00:00',
+                        'to'   => '2026-02-17T10:00:00.900000+00:00'
+                    ],
+                    'weekday'       => 3,
+                    'bookedAt'      => '2026-02-17T10:00:00.123456+00:00',
+                    'duration'      => 5400,
+                    'searchTime'    => 1500,
+                    'acceptedZones' => ['timezones' => ['UTC', 'Asia/Tokyo']]
+                ],
+                new Appointment(
+                    date: LocalDate::of(year: 2026, month: 2, day: 18),
+                    time: TimeOfDay::from(hour: 8, minute: 30),
+                    zone: Timezone::from(identifier: 'America/Sao_Paulo'),
+                    period: $period,
+                    weekday: DayOfWeek::Wednesday,
+                    bookedAt: $start,
+                    duration: Duration::fromMinutes(minutes: 90),
+                    searchTime: Elapsed::fromNanoseconds(nanoseconds: 1500),
+                    acceptedZones: Timezones::fromStrings('UTC', 'Asia/Tokyo')
+                )
             ]
         ];
     }

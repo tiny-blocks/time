@@ -8,16 +8,22 @@ use Countable;
 use JsonSerializable;
 use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
-use TinyBlocks\Collection\KeyPreservation;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
+use TinyBlocks\Vo\ValueObject;
+use TinyBlocks\Vo\ValueObjectBehavior;
 
 /**
  * Immutable collection of Timezone objects.
+ *
+ * <p>Two instances of this type with the same timezones in the same order are always equal by value.</p>
  */
 #[Factory(method: 'from')]
-final readonly class Timezones implements Countable, JsonSerializable
+final readonly class Timezones implements Countable, ValueObject, JsonSerializable
 {
+    use ValueObjectBehavior;
+
+    /** @param Collectible<Timezone> $timezones */
     private function __construct(private Collectible $timezones)
     {
     }
@@ -30,7 +36,7 @@ final readonly class Timezones implements Countable, JsonSerializable
      */
     public static function from(Timezone ...$timezones): Timezones
     {
-        return new Timezones(timezones: Collection::createFrom(elements: $timezones));
+        return new Timezones(timezones: Collection::createFrom(elements: array_values($timezones)));
     }
 
     /**
@@ -42,10 +48,7 @@ final readonly class Timezones implements Countable, JsonSerializable
      */
     public static function fromStrings(string ...$identifiers): Timezones
     {
-        $timezones = Collection::createFrom(elements: $identifiers)
-            ->map(transformations: static fn(string $identifier): Timezone => Timezone::from(identifier: $identifier));
-
-        return new Timezones(timezones: Collection::createFrom(elements: $timezones));
+        return Timezones::from(...array_map(Timezone::from(...), $identifiers));
     }
 
     /**
@@ -55,6 +58,7 @@ final readonly class Timezones implements Countable, JsonSerializable
      */
     public function all(): array
     {
+        /** @var list<Timezone> */
         return [...$this->timezones];
     }
 
@@ -76,7 +80,7 @@ final readonly class Timezones implements Countable, JsonSerializable
      */
     public function contains(string $iana): bool
     {
-        return $this->findByIdentifier(iana: $iana) !== null;
+        return !is_null($this->findByIdentifier(iana: $iana));
     }
 
     /**
@@ -86,9 +90,7 @@ final readonly class Timezones implements Countable, JsonSerializable
      */
     public function toStrings(): array
     {
-        return $this->timezones
-            ->map(transformations: static fn(Timezone $timezone): string => $timezone->toString())
-            ->toArray(keyPreservation: KeyPreservation::DISCARD);
+        return array_column($this->all(), 'value');
     }
 
     /**

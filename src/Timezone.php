@@ -52,11 +52,22 @@ final readonly class Timezone implements ValueObject, JsonSerializable
      */
     public static function from(string $identifier): Timezone
     {
-        if (TimezoneDatabase::omits(identifier: $identifier)) {
-            throw InvalidTimezone::becauseIdentifierIsInvalid(identifier: $identifier);
-        }
+        return (Timezone::tryFrom(identifier: $identifier)
+            ?? throw InvalidTimezone::becauseIdentifierIsInvalid(identifier: $identifier));
+    }
 
-        return new Timezone(value: $identifier);
+    /**
+     * Creates a Timezone from a valid IANA identifier, or returns null when the identifier is not valid.
+     *
+     * <p>Accepts exactly what {@see Timezone::from()} accepts. Use it when an unknown identifier is an expected
+     * answer.</p>
+     *
+     * @param string $identifier The IANA timezone identifier (e.g. America/Sao_Paulo).
+     * @return Timezone|null The created Timezone instance, or null where {@see Timezone::from()} throws.
+     */
+    public static function tryFrom(string $identifier): ?Timezone
+    {
+        return TimezoneDatabase::omits(identifier: $identifier) ? null : new Timezone(value: $identifier);
     }
 
     /**

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\Time\Unit;
 
 use PHPUnit\Framework\TestCase;
+use Test\TinyBlocks\Time\Models\ServiceArea;
+use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
 use TinyBlocks\Time\Timezone;
 use TinyBlocks\Time\Timezones;
@@ -24,6 +26,48 @@ final class TimezonesTest extends TestCase
 
         /** @And toStrings() should return an empty array */
         self::assertSame([], $timezones->toStrings());
+    }
+
+    public function testEqualsWhenOrderDiffersThenIsFalse(): void
+    {
+        /** @Given a collection of timezones */
+        $timezones = Timezones::fromStrings('UTC', 'Asia/Tokyo');
+
+        /** @When comparing it with the same timezones in another order */
+        $isEqual = $timezones->equals(other: Timezones::fromStrings('Asia/Tokyo', 'UTC'));
+
+        /** @Then they are not equal */
+        self::assertFalse($isEqual);
+    }
+
+    public function testEqualsWhenSameTimezonesThenIsTrue(): void
+    {
+        /** @Given a collection built from identifiers */
+        $timezones = Timezones::fromStrings('UTC', 'Asia/Tokyo');
+
+        /** @And a collection of the same timezones built from objects */
+        $rebuilt = Timezones::from(Timezone::utc(), Timezone::from(identifier: 'Asia/Tokyo'));
+
+        /** @When comparing them */
+        $isEqual = $timezones->equals(other: $rebuilt);
+
+        /** @Then they are equal */
+        self::assertTrue($isEqual);
+
+        /** @And they have the same hash */
+        self::assertSame($timezones->hashCode(), $rebuilt->hashCode());
+    }
+
+    public function testEqualsWhenOtherIsShorterThenIsFalse(): void
+    {
+        /** @Given a collection of two timezones */
+        $timezones = Timezones::fromStrings('UTC', 'Asia/Tokyo');
+
+        /** @When comparing it with a collection of only the first */
+        $isEqual = $timezones->equals(other: Timezones::fromStrings('UTC'));
+
+        /** @Then they are not equal */
+        self::assertFalse($isEqual);
     }
 
     public function testCountWhenTwoTimezonesThenIsCountable(): void
@@ -60,6 +104,21 @@ final class TimezonesTest extends TestCase
 
         /** @Then it should return true */
         self::assertTrue($result);
+    }
+
+    public function testEqualsWhenOwnersHoldSameTimezonesThenIsTrue(): void
+    {
+        /** @Given a value object that holds a collection of timezones */
+        $area = new ServiceArea(name: 'Pacific', zones: Timezones::fromStrings('Asia/Tokyo', 'Asia/Seoul'));
+
+        /** @And another that holds a rebuilt collection */
+        $rebuilt = new ServiceArea(name: 'Pacific', zones: Timezones::fromStrings('Asia/Tokyo', 'Asia/Seoul'));
+
+        /** @When comparing the owners */
+        $isEqual = $area->equals(other: $rebuilt);
+
+        /** @Then they are equal */
+        self::assertTrue($isEqual);
     }
 
     public function testFromWhenMultipleTimezonesThenPreservesOrder(): void
@@ -101,6 +160,18 @@ final class TimezonesTest extends TestCase
         self::assertFalse($result);
     }
 
+    public function testFromWhenArgumentsAreNamedThenTimezonesAreAList(): void
+    {
+        /** @Given timezones under the names of their use */
+        $zones = ['home' => Timezone::utc(), 'away' => Timezone::from(identifier: 'Asia/Tokyo')];
+
+        /** @When creating a collection from them */
+        $timezones = Timezones::from(...$zones);
+
+        /** @Then the names are not kept */
+        self::assertSame([$zones['home'], $zones['away']], $timezones->all());
+    }
+
     public function testFromWhenSingleTimezoneThenCollectionHasOneItem(): void
     {
         /** @Given a single Timezone object */
@@ -136,6 +207,18 @@ final class TimezonesTest extends TestCase
 
         /** @When creating a Timezones collection with a mix of valid and invalid identifier strings */
         Timezones::fromStrings('UTC', 'Invalid/Zone');
+    }
+
+    public function testContainsWhenIdentifierHasAnotherCaseThenReturnsFalse(): void
+    {
+        /** @Given a collection with an identifier in its exact case */
+        $timezones = Timezones::fromStrings('America/Sao_Paulo');
+
+        /** @When searching for it in lower case */
+        $isFound = $timezones->contains(iana: 'america/sao_paulo');
+
+        /** @Then it is not found */
+        self::assertFalse($isFound);
     }
 
     public function testFindByIdentifierWhenIdentifierMissingThenReturnsNull(): void
@@ -218,6 +301,21 @@ final class TimezonesTest extends TestCase
 
         /** @And their counts should match */
         self::assertSame($first->count(), $second->count());
+    }
+
+    public function testFromStringsWhenArgumentsAreNamedThenMapperReadsItsOwnText(): void
+    {
+        /** @Given a mapper */
+        $mapper = Mapper::create();
+
+        /** @And a collection created from identifiers under the names of their use */
+        $timezones = Timezones::fromStrings(...['home' => 'UTC', 'away' => 'Asia/Tokyo']);
+
+        /** @When writing the collection and reading it back */
+        $restored = $mapper->toObject(type: Timezones::class, source: $mapper->toJson(source: $timezones));
+
+        /** @Then the restored collection is equal to the original */
+        self::assertTrue($timezones->equals(other: $restored));
     }
 
     public function testFindByIdentifierOrUtcWhenIdentifierExistsThenReturnsTimezone(): void

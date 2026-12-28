@@ -81,6 +81,17 @@ final class TimezoneTest extends TestCase
         self::assertSame('UTC', $dateTimeZone->getName());
     }
 
+    #[DataProvider('invalidIdentifiersDataProvider')]
+    public function testTryFromWhenInvalidIdentifierThenNull(string $identifier): void
+    {
+        /** @Given an invalid timezone identifier */
+        /** @When trying to create a Timezone from it */
+        $timezone = Timezone::tryFrom(identifier: $identifier);
+
+        /** @Then there is no timezone */
+        self::assertNull($timezone);
+    }
+
     #[DataProvider('validIdentifiersDataProvider')]
     public function testFromWhenValidIdentifierThenValueMatches(string $identifier): void
     {
@@ -147,6 +158,18 @@ final class TimezoneTest extends TestCase
         self::assertSame($identifiers, $timezones->toStrings());
     }
 
+    public function testTryFromWhenValidIdentifierThenTimezoneIsCreated(): void
+    {
+        /** @Given a valid timezone identifier */
+        $identifier = 'Asia/Tokyo';
+
+        /** @When trying to create a Timezone from it */
+        $timezone = Timezone::tryFrom(identifier: $identifier);
+
+        /** @Then the timezone has that identifier */
+        self::assertSame($identifier, $timezone?->value);
+    }
+
     public function testEqualsWhenOnlyOneWasConvertedThenStateIsUnchanged(): void
     {
         /** @Given a Timezone that is never converted */
@@ -178,6 +201,19 @@ final class TimezoneTest extends TestCase
 
         /** @Then the DateTimeZone name should match the original identifier */
         self::assertSame($identifier, $dateTimeZone->getName());
+    }
+
+    public function testFromWhenTextHasUnprintableBytesThenMessageEscapesThem(): void
+    {
+        /** @Given an identifier followed by a forged line of a log */
+        $identifier = "UTC\n[error] forged";
+
+        /** @Then the message of the exception should stay in one line */
+        $this->expectException(InvalidTimezone::class);
+        $this->expectExceptionMessage('Timezone <UTC\n[error] forged> is invalid.');
+
+        /** @When trying to create a Timezone from it */
+        Timezone::from(identifier: $identifier);
     }
 
     #[DataProvider('seasonalIdentifiersDataProvider')]

@@ -66,6 +66,11 @@ final readonly class Seconds implements ValueObject
         return $this->value === self::ZERO;
     }
 
+    public function compareTo(Seconds $other): int
+    {
+        return ($this->value <=> $other->value);
+    }
+
     public function isLessThan(Seconds $other): bool
     {
         return $this->value < $other->value;

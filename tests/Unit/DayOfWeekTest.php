@@ -237,6 +237,18 @@ final class DayOfWeekTest extends TestCase
         self::assertCount(0, $conflicts);
     }
 
+    public function testFromInstantWhenBeforeTheEpochThenReturnsTheDayInUtc(): void
+    {
+        /** @Given the last second before 1970 in UTC */
+        $instant = Instant::fromUnixSeconds(seconds: -1);
+
+        /** @When deriving the day of the week from the Instant */
+        $day = DayOfWeek::fromInstant(instant: $instant);
+
+        /** @Then the day is Wednesday, December 31, 1969 */
+        self::assertSame(DayOfWeek::Wednesday, $day);
+    }
+
     #[DataProvider('wrapAroundDistanceDataProvider')]
     public function testDistanceToWhenTargetIsBeforeStartThenWrapsAroundWeek(
         DayOfWeek $from,

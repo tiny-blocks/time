@@ -154,6 +154,18 @@ final readonly class Duration implements ValueObject, JsonSerializable
     }
 
     /**
+     * Compares this Duration with another, for sorting.
+     *
+     * @param Duration $other The Duration to compare against.
+     * @return int A negative number, zero, or a positive number when this Duration is shorter than, equal to,
+     *             or longer than the other.
+     */
+    public function compareTo(Duration $other): int
+    {
+        return $this->seconds->compareTo(other: $other->seconds);
+    }
+
+    /**
      * Returns the total number of whole minutes in this Duration.
      *
      * @return int The number of whole minutes.

@@ -36,6 +36,24 @@ final class SystemMonotonicClockTest extends TestCase
         self::assertGreaterThanOrEqual($firstReading, $secondReading);
     }
 
+    public function testNanosecondsWhenSurroundedByHighResolutionReadingsThenIsBetweenThem(): void
+    {
+        /** @Given a system monotonic clock */
+        $clock = new SystemMonotonicClock();
+
+        /** @And a reading of the high-resolution timer before it */
+        $before = hrtime(true);
+
+        /** @When reading the clock */
+        $reading = $clock->nanoseconds();
+
+        /** @Then the reading is not before the first reading of the timer */
+        self::assertGreaterThanOrEqual($before, $reading);
+
+        /** @And it is not after a later reading of the timer */
+        self::assertLessThanOrEqual(hrtime(true), $reading);
+    }
+
     public function testNanosecondsWhenMeasuringAcrossSleepThenElapsedIsAtLeastSleepInterval(): void
     {
         /** @Given a system monotonic clock */
