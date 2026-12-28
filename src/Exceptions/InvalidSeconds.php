@@ -11,6 +11,12 @@ use InvalidArgumentException;
  */
 final class InvalidSeconds extends InvalidArgumentException
 {
+    /**
+     * Creates an InvalidSeconds signaling a quantity of time below zero.
+     *
+     * @param int $value The negative number of seconds.
+     * @return InvalidSeconds The composed exception describing the refused quantity.
+     */
     public static function becauseIsNegative(int $value): InvalidSeconds
     {
         $template = 'Seconds must be non-negative, got <%d>.';
@@ -18,11 +24,23 @@ final class InvalidSeconds extends InvalidArgumentException
         return new InvalidSeconds(message: sprintf($template, $value));
     }
 
+    /**
+     * Creates an InvalidSeconds signaling a division by a quantity without any time.
+     *
+     * @return InvalidSeconds The composed exception describing the zero divisor.
+     */
     public static function becauseDivisorIsZero(): InvalidSeconds
     {
         return new InvalidSeconds(message: 'Seconds cannot be divided by zero.');
     }
 
+    /**
+     * Creates an InvalidSeconds signaling a subtraction of more time than there is.
+     *
+     * @param int $current The number of seconds before the subtraction.
+     * @param int $subtracted The number of seconds to subtract.
+     * @return InvalidSeconds The composed exception describing the refused subtraction.
+     */
     public static function becauseResultIsNegative(int $current, int $subtracted): InvalidSeconds
     {
         $template = 'Seconds subtraction would result in a negative value: <%d> - <%d>.';

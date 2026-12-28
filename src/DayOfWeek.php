@@ -27,9 +27,7 @@ enum DayOfWeek: int
      */
     public static function fromInstant(Instant $instant): DayOfWeek
     {
-        $isoDay = (int)$instant->toDateTimeImmutable()->format('N');
-
-        return DayOfWeek::from($isoDay);
+        return DayOfWeek::from((int)gmdate('N', $instant->toUnixSeconds()));
     }
 
     /**

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use DateTime;
+use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TinyBlocks\Time\Duration;
@@ -64,6 +67,17 @@ final class InstantTest extends TestCase
 
         /** @Then isAfter should return false for equal instants */
         self::assertFalse($isAfter);
+    }
+
+    #[DataProvider('invalidStringsDataProvider')]
+    public function testTryFromStringWhenInvalidThenNull(string $value): void
+    {
+        /** @Given a string that is not a date-time in a supported format */
+        /** @When trying to create an Instant from it */
+        $instant = Instant::tryFromString(value: $value);
+
+        /** @Then there is no Instant */
+        self::assertNull($instant);
     }
 
     public function testIsBeforeWhenEqualThenReturnsFalse(): void
@@ -166,6 +180,30 @@ final class InstantTest extends TestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/', $iso);
     }
 
+    public function testPlusYearsWhenNoZoneThenCalendarIsUtc(): void
+    {
+        /** @Given an Instant on the leap day in UTC, still on February 28 west of it */
+        $instant = Instant::fromString(value: '2028-02-29T01:00:00+00:00');
+
+        /** @When adding one year without a zone */
+        $shifted = $instant->plusYears(years: 1);
+
+        /** @Then the date of UTC is the one that was shifted */
+        self::assertSame('2029-02-28T01:00:00+00:00', $shifted->toIso8601());
+    }
+
+    public function testPlusMonthsWhenNoZoneThenCalendarIsUtc(): void
+    {
+        /** @Given an Instant on January 31 in UTC, still on January 30 west of it */
+        $instant = Instant::fromString(value: '2026-01-31T01:00:00+00:00');
+
+        /** @When adding one month without a zone */
+        $shifted = $instant->plusMonths(months: 1);
+
+        /** @Then the date of UTC is the one that was shifted */
+        self::assertSame('2026-02-28T01:00:00+00:00', $shifted->toIso8601());
+    }
+
     public function testPlusYearsWhenCommonDateThenShiftsYear(): void
     {
         /** @Given an Instant on a common day */
@@ -176,6 +214,18 @@ final class InstantTest extends TestCase
 
         /** @Then the year is shifted forward and the time of day is preserved */
         self::assertSame('2028-05-15T10:00:00+00:00', $shifted->toIso8601());
+    }
+
+    public function testCompareToWhenSameMomentThenReturnsZero(): void
+    {
+        /** @Given an instant */
+        $instant = Instant::fromString(value: '2026-02-17T10:30:00.123456Z');
+
+        /** @When comparing it with the same moment written in another offset */
+        $comparison = $instant->compareTo(other: Instant::fromString(value: '2026-02-17T07:30:00.123456-03:00'));
+
+        /** @Then the result is zero */
+        self::assertSame(0, $comparison);
     }
 
     public function testIsAfterOrEqualWhenEqualThenReturnsTrue(): void
@@ -367,17 +417,15 @@ final class InstantTest extends TestCase
         self::assertSame('2026-02-17T10:30:00+00:00', $shifted->toIso8601());
     }
 
-    public function testNowThenMicrosecondComponentIsRepresentable(): void
+    #[DataProvider('validDatabaseStringsDataProvider')]
+    public function testTryFromStringWhenValidThenInstantIsCreated(string $value, string $expectedIso8601): void
     {
-        /** @Given an Instant created from now */
-        $instant = Instant::now();
+        /** @Given a string in a supported format */
+        /** @When trying to create an Instant from it */
+        $instant = Instant::tryFromString(value: $value);
 
-        /** @When formatting the underlying DateTimeImmutable with microseconds */
-        $microseconds = (int)$instant->toDateTimeImmutable()->format('u');
-
-        /** @Then the microsecond component should be representable (six digits available) */
-        self::assertGreaterThanOrEqual(0, $microseconds);
-        self::assertLessThanOrEqual(999999, $microseconds);
+        /** @Then the Instant denotes the moment of the string */
+        self::assertSame($expectedIso8601, $instant?->toIso8601());
     }
 
     public function testDurationUntilWhenSameInstantThenReturnsZero(): void
@@ -420,6 +468,17 @@ final class InstantTest extends TestCase
         self::assertSame('2026-02-17T10:00:00+00:00', $shifted->toIso8601());
     }
 
+    #[DataProvider('orderedMomentsDataProvider')]
+    public function testCompareToWhenOtherIsLaterThenReturnsNegative(Instant $earlier, Instant $later): void
+    {
+        /** @Given two instants whose order on the timeline is known */
+        /** @When comparing the earlier with the later */
+        $comparison = $earlier->compareTo(other: $later);
+
+        /** @Then the result is a negative number */
+        self::assertLessThan(0, $comparison);
+    }
+
     public function testDurationUntilWhenSwappedThenReturnsSameValue(): void
     {
         /** @Given an Instant at 10:00 */
@@ -433,6 +492,21 @@ final class InstantTest extends TestCase
 
         /** @Then the duration should equal the duration measured in the opposite direction */
         self::assertSame($duration->toSeconds(), $later->durationUntil(other: $earlier)->toSeconds());
+    }
+
+    public function testFromDateTimeWhenZoneIsNotUtcThenMomentIsKept(): void
+    {
+        /** @Given a native date-time in a timezone behind UTC */
+        $dateTime = new DateTimeImmutable('2026-02-17 10:30:00.123456', new DateTimeZone('America/Sao_Paulo'));
+
+        /** @When creating an Instant from it */
+        $instant = Instant::fromDateTime(dateTime: $dateTime);
+
+        /** @Then the Instant is the same moment in UTC, with its microseconds */
+        self::assertSame(
+            '2026-02-17T13:30:00.123456+00:00',
+            $instant->toIso8601(precision: Precision::Microseconds)
+        );
     }
 
     public function testMinusMonthsWhenDefaultZoneThenShiftsBackward(): void
@@ -472,6 +546,18 @@ final class InstantTest extends TestCase
             '9999-12-31T23:59:59.999999+00:00',
             $shifted->toIso8601(precision: Precision::Microseconds)
         );
+    }
+
+    public function testToDatabaseTextWhenReadBackThenInstantIsEqual(): void
+    {
+        /** @Given an Instant with microseconds in a year with leading zeros */
+        $instant = Instant::fromString(value: '0026-02-17T10:30:00.272097Z');
+
+        /** @When reading back its database text */
+        $restored = Instant::fromString(value: $instant->toDatabaseText());
+
+        /** @Then the Instant is equal to the original */
+        self::assertTrue($restored->equals(other: $instant));
     }
 
     public function testEqualsWhenSameMomentInAnotherOffsetThenIsTrue(): void
@@ -522,6 +608,18 @@ final class InstantTest extends TestCase
         self::assertSame($expectedIso8601, $iso);
     }
 
+    public function testToDatabaseTextThenMicrosecondsAreWrittenInUtc(): void
+    {
+        /** @Given an Instant read from a text with an offset and a fraction */
+        $instant = Instant::fromString(value: '2026-02-17T07:30:00.272-03:00');
+
+        /** @When writing it as a database text */
+        $text = $instant->toDatabaseText();
+
+        /** @Then the text is in UTC, with six fraction digits and no offset */
+        self::assertSame('2026-02-17 10:30:00.272000', $text);
+    }
+
     public function testToIso8601WhenNoPrecisionThenDefaultsToSeconds(): void
     {
         /** @Given an Instant created from a database string with microseconds */
@@ -532,6 +630,17 @@ final class InstantTest extends TestCase
 
         /** @Then the output should match the seconds-only format */
         self::assertSame('2026-02-17T08:27:21+00:00', $iso);
+    }
+
+    #[DataProvider('orderedMomentsDataProvider')]
+    public function testCompareToWhenOtherIsEarlierThenReturnsPositive(Instant $earlier, Instant $later): void
+    {
+        /** @Given two instants whose order on the timeline is known */
+        /** @When comparing the later with the earlier */
+        $comparison = $later->compareTo(other: $earlier);
+
+        /** @Then the result is a positive number */
+        self::assertGreaterThan(0, $comparison);
     }
 
     public function testPlusMonthsWhenZeroThenReturnsEquivalentInstant(): void
@@ -557,6 +666,17 @@ final class InstantTest extends TestCase
 
         /** @Then the moment does not move */
         self::assertSame($value, $shifted->toIso8601(precision: Precision::Microseconds));
+    }
+
+    #[DataProvider('unreachableStringsDataProvider')]
+    public function testTryFromStringWhenMomentIsAfterYear9999ThenNull(string $value): void
+    {
+        /** @Given a well-formed string whose moment in UTC falls after the year 9999 */
+        /** @When trying to create an Instant from it */
+        $instant = Instant::tryFromString(value: $value);
+
+        /** @Then there is no Instant */
+        self::assertNull($instant);
     }
 
     public function testFromStringWhenNegativeOffsetThenNormalizesToUtc(): void
@@ -706,6 +826,21 @@ final class InstantTest extends TestCase
 
         /** @Then the shift follows the Tokyo local date, clamped, and normalizes back to UTC */
         self::assertSame('2025-02-27T20:00:00+00:00', $shifted->toIso8601());
+    }
+
+    public function testFromDateTimeWhenOffsetHasSecondsThenMomentIsExact(): void
+    {
+        /** @Given a mutable date-time in a timezone that was 44 minutes and 30 seconds behind UTC */
+        $dateTime = new DateTime('1971-05-23 00:00:00.5', new DateTimeZone('Africa/Monrovia'));
+
+        /** @When creating an Instant from it */
+        $instant = Instant::fromDateTime(dateTime: $dateTime);
+
+        /** @Then the seconds of the offset are part of the moment */
+        self::assertSame(
+            '1971-05-23T00:44:30.500000+00:00',
+            $instant->toIso8601(precision: Precision::Microseconds)
+        );
     }
 
     public function testFromUnixSecondsWhenEpochThenReturnsUnixEpochInUtc(): void
@@ -872,6 +1007,18 @@ final class InstantTest extends TestCase
         self::assertTrue($areEqual);
         self::assertSame($untouched->hashCode(), $instant->hashCode());
         self::assertSame(serialize($untouched), serialize($instant));
+    }
+
+    public function testFromDateTimeWhenDateTimeIsMutableThenItIsNotChanged(): void
+    {
+        /** @Given a mutable date-time in a timezone behind UTC */
+        $dateTime = new DateTime('2026-02-17 10:30:00.5', new DateTimeZone('America/Sao_Paulo'));
+
+        /** @When creating an Instant from it */
+        Instant::fromDateTime(dateTime: $dateTime);
+
+        /** @Then the date-time is still in its own timezone */
+        self::assertSame('2026-02-17 10:30:00.500000 America/Sao_Paulo', $dateTime->format('Y-m-d H:i:s.u e'));
     }
 
     public function testMinusWhenPositiveDurationThenResultIsBeforeOriginal(): void
@@ -1059,6 +1206,19 @@ final class InstantTest extends TestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/', $iso);
     }
 
+    public function testFromDateTimeWhenMomentIsAfterYear9999ThenInvalidInstant(): void
+    {
+        /** @Given a native date-time in the year 10000 */
+        $dateTime = new DateTimeImmutable('2026-01-01T00:00:00Z')->setDate(10000, 1, 1);
+
+        /** @Then an exception indicating the moment is out of range should be thrown */
+        $this->expectException(InvalidInstant::class);
+        $this->expectExceptionMessage('The moment is outside the supported range');
+
+        /** @When creating an Instant from it */
+        Instant::fromDateTime(dateTime: $dateTime);
+    }
+
     #[DataProvider('longFractionsDataProvider')]
     public function testFromStringWhenFractionExceedsSixDigitsThenItIsTruncated(
         string $value,
@@ -1085,7 +1245,7 @@ final class InstantTest extends TestCase
         $instant->minusMonths(months: PHP_INT_MIN);
     }
 
-    public function testPlusYearsWhenLocalTimeFallsInDstGapThenPhpShiftsForward(): void
+    public function testPlusYearsWhenLocalTimeFallsInDstGapThenTimeMovesForward(): void
     {
         /** @Given an Instant whose local time in New York is 2026-03-14 02:30 on -04:00 */
         $instant = Instant::fromString(value: '2026-03-14T06:30:00+00:00');
@@ -1096,7 +1256,7 @@ final class InstantTest extends TestCase
         /** @When adding one year lands on the non-existent local 2027-03-14 02:30 */
         $shifted = $instant->plusYears(years: 1, zone: $zone);
 
-        /** @Then PHP shifts the local time forward to 03:30 -04:00, which is 07:30 UTC */
+        /** @Then the local time moves forward to 03:30 -04:00, which is 07:30 UTC */
         self::assertSame('2027-03-14T07:30:00+00:00', $shifted->toIso8601());
     }
 
@@ -1154,6 +1314,22 @@ final class InstantTest extends TestCase
 
         /** @Then the distance is the highest integer */
         self::assertSame(PHP_INT_MAX, $duration->toSeconds());
+    }
+
+    public function testNowWhenSurroundedByNativeReadingsThenMicrosecondsAreKept(): void
+    {
+        /** @Given a native reading of the clock before creating the Instant */
+        $before = new DateTimeImmutable();
+
+        /** @When creating an Instant from now */
+        $instant = Instant::now();
+
+        /** @And a native reading of the clock after it */
+        $after = new DateTimeImmutable();
+
+        /** @Then the Instant should be between the two readings to the microsecond */
+        self::assertGreaterThanOrEqual($before, $instant->toDateTimeImmutable());
+        self::assertLessThanOrEqual($after, $instant->toDateTimeImmutable());
     }
 
     public function testNowWhenSurroundedByTimeReadingsThenUnixSecondsIsInWindow(): void
@@ -1344,6 +1520,21 @@ final class InstantTest extends TestCase
         self::assertSame('UTC', $dateTime->getTimezone()->getName());
     }
 
+    #[DataProvider('unprintableStringsDataProvider')]
+    public function testFromStringWhenTextHasUnprintableBytesThenMessageEscapesThem(
+        string $value,
+        string $expectedText
+    ): void {
+        /** @Given a string that is not a date-time and has bytes that a log must not receive */
+        /** @Then the message of the exception should carry them escaped */
+        $this->expectException(InvalidInstant::class);
+        $template = 'The value <%s> could not be decoded into a valid instant.';
+        $this->expectExceptionMessage(sprintf($template, $expectedText));
+
+        /** @When trying to create an Instant from the string */
+        Instant::fromString(value: $value);
+    }
+
     #[DataProvider('validDatabaseStringsDataProvider')]
     public function testFromStringWhenValidDatabaseFormatThenMatchesExpectedIso8601(
         string $value,
@@ -1370,6 +1561,21 @@ final class InstantTest extends TestCase
 
         /** @And the Unix seconds should match the expected timestamp */
         self::assertSame($expectedUnixSeconds, $instant->toUnixSeconds());
+    }
+
+    public function testPlusMonthsWhenGapAlsoChangesTheStandardTimeThenMovesForward(): void
+    {
+        /** @Given an instant whose local time in Winamac is 2007-02-11 03:30 */
+        $instant = Instant::fromString(value: '2007-02-11T09:30:00Z');
+
+        /** @And the zone of Winamac, which skips from 02:00 to 04:00 on 2007-03-11 */
+        $zone = Timezone::from(identifier: 'America/Indiana/Winamac');
+
+        /** @When adding one month lands on the time 03:30, which does not exist on that day */
+        $shifted = $instant->plusMonths(months: 1, zone: $zone);
+
+        /** @Then the time moves forward by the two hours of the gap */
+        self::assertSame('2007-03-11T09:30:00+00:00', $shifted->toIso8601());
     }
 
     public function testIsBeforeAndIsAfterWhenInstantsDifferThenAreMutuallyExclusive(): void
@@ -1450,7 +1656,7 @@ final class InstantTest extends TestCase
         self::assertSame('1939-11-19T01:30:00+00:00', $shifted->toIso8601());
     }
 
-    public function testPlusMonthsWhenTargetLocalTimeFallsInDstGapThenPhpShiftsForward(): void
+    public function testPlusMonthsWhenTargetLocalTimeFallsInDstGapThenTimeMovesForward(): void
     {
         /** @Given an Instant whose local time in New York is 2026-02-08 02:30 */
         $instant = Instant::fromString(value: '2026-02-08T07:30:00+00:00');
@@ -1461,7 +1667,7 @@ final class InstantTest extends TestCase
         /** @When adding one month lands on the non-existent local 2026-03-08 02:30 spring-forward gap */
         $shifted = $instant->plusMonths(months: 1, zone: $zone);
 
-        /** @Then PHP shifts the local time forward to 03:30 -04:00, which is 07:30 UTC */
+        /** @Then the local time moves forward to 03:30 -04:00, which is 07:30 UTC */
         self::assertSame('2026-03-08T07:30:00+00:00', $shifted->toIso8601());
     }
 
@@ -2021,6 +2227,26 @@ final class InstantTest extends TestCase
                 'value'               => '2026-02-17T10:30:00.272Z',
                 'expectedIso8601'     => '2026-02-17T10:30:00+00:00',
                 'expectedUnixSeconds' => 1771324200
+            ],
+            'Lowercase zulu designator'         => [
+                'value'               => '2026-02-17T10:30:00z',
+                'expectedIso8601'     => '2026-02-17T10:30:00+00:00',
+                'expectedUnixSeconds' => 1771324200
+            ],
+            'Lowercase time separator'          => [
+                'value'               => '2026-02-17t10:30:00.272z',
+                'expectedIso8601'     => '2026-02-17T10:30:00+00:00',
+                'expectedUnixSeconds' => 1771324200
+            ],
+            'Lowercase separator and offset'    => [
+                'value'               => '2026-02-17t07:30:00-03:00',
+                'expectedIso8601'     => '2026-02-17T10:30:00+00:00',
+                'expectedUnixSeconds' => 1771324200
+            ],
+            'Unknown local offset -00:00'       => [
+                'value'               => '2026-02-17T10:30:00-00:00',
+                'expectedIso8601'     => '2026-02-17T10:30:00+00:00',
+                'expectedUnixSeconds' => 1771324200
             ]
         ];
     }
@@ -2035,6 +2261,14 @@ final class InstantTest extends TestCase
             'Seven digits, database'   => [
                 'value'           => '2026-02-17 10:30:00.1234569',
                 'expectedIso8601' => '2026-02-17T10:30:00.123456+00:00'
+            ],
+            'Seven digits, unpadded'   => [
+                'value'           => '2026-2-7 8:27:21.1234569',
+                'expectedIso8601' => '2026-02-07T08:27:21.123456+00:00'
+            ],
+            'Seven digits, SQL Server' => [
+                'value'           => '2007-05-08 12:35:29.1234567 +12:15',
+                'expectedIso8601' => '2007-05-08T00:20:29.123456+00:00'
             ],
             'Nine digits, all nines'   => [
                 'value'           => '2026-02-17T10:30:59.999999999+00:00',
@@ -2058,22 +2292,34 @@ final class InstantTest extends TestCase
             'Invalid month'                          => ['value' => '2026-13-17T10:30:00+00:00'],
             'Missing offset'                         => ['value' => '2026-02-17T10:30:00'],
             'Truncated offset'                       => ['value' => '2026-02-17T10:30:00+00'],
-            'Trailing newline'                       => ['value' => "2026-02-17T10:30:00Z\n"],
             'Slash-separated date'                   => ['value' => '2026/02/17T10:30:00+00:00'],
-            'Missing time separator'                 => ['value' => '2026-02-17 10:30:00+00:00'],
-            'Lowercase zulu designator'              => ['value' => '2026-02-17T10:30:00z'],
             'Offset hour above 23'                   => ['value' => '2026-02-17T10:30:00+24:00'],
             'Offset minute above 59'                 => ['value' => '2026-02-17T10:30:00+05:60'],
             'Unix timestamp as string'               => ['value' => '1771324200'],
-            'Null byte after an offset'              => ['value' => "2026-02-17T10:30:00Z\0"],
             'Offset far beyond a day'                => ['value' => '2026-02-17T10:30:00+99:99'],
             'Fraction without digits'                => ['value' => '2026-02-17T10:30:00.Z'],
-            'Null byte in database format'           => ['value' => "2026-02-17 10:30:00\0"],
             'Database format with invalid day'       => ['value' => '2026-02-30 08:27:21.106011'],
             'Database format with T separator'       => ['value' => '2026-02-17T08:27:21.106011'],
             'Database format with invalid month'     => ['value' => '2026-13-17 08:27:21.106011'],
             'Fractional ISO 8601 with invalid day'   => ['value' => '2026-02-30T10:30:00.000000+00:00'],
-            'Fractional ISO 8601 with invalid month' => ['value' => '2026-13-17T10:30:00.123456+00:00']
+            'Fractional ISO 8601 with invalid month' => ['value' => '2026-13-17T10:30:00.123456+00:00'],
+            'Hour above 23'                          => ['value' => '2026-02-17T24:00:00Z'],
+            'Leap second'                            => ['value' => '1990-12-31T23:59:60Z'],
+            'Day above 30 in April'                  => ['value' => '2026-04-31T10:30:00Z'],
+            'Leap day in a common year'              => ['value' => '1900-02-29T10:30:00Z'],
+            'Digits after the seconds'               => ['value' => '2026-02-17T10:30:001Z'],
+            'Space before the offset'                => ['value' => '2026-02-17T10:30:00 Z'],
+            'Plus sign lost in a URL'                => ['value' => '2026-02-17 10:30:00 03:00'],
+            'Database format, two digit year'        => ['value' => '26-02-17 08:27:21'],
+            'Database format, three digit year'      => ['value' => '202-02-17 08:27:21'],
+            'Database format, day next to hour'      => ['value' => '2026-02-1708:27:21'],
+            'Database format, ambiguous day'         => ['value' => '2026-02-108:27:21'],
+            'Database format, ambiguous hour'        => ['value' => '2026-02-18:27:21'],
+            'Database format, unpadded false day'    => ['value' => '2026-2-30 10:30:00'],
+            'Database format, offset hour 24'        => ['value' => '2026-02-17 10:30:00+24'],
+            'Database format, offset minute 60'      => ['value' => '2026-02-17 10:30:00+05:60'],
+            'Database format, offset with seconds'   => ['value' => '1900-02-17 10:30:00-04:56:02'],
+            'Database format, two spaces, offset'    => ['value' => '2026-02-17 10:30:00  +00:00']
         ];
     }
 
@@ -2113,6 +2359,14 @@ final class InstantTest extends TestCase
             'Latest second in another offset'        => [
                 'value'           => '9999-12-31T22:59:59-01:00',
                 'expectedIso8601' => '9999-12-31T23:59:59.000000+00:00'
+            ],
+            'Earliest four digit year'               => [
+                'value'           => '0000-01-01T00:00:00Z',
+                'expectedIso8601' => '0000-01-01T00:00:00.000000+00:00'
+            ],
+            'Leap day of the year 0000'              => [
+                'value'           => '0000-02-29T00:00:00Z',
+                'expectedIso8601' => '0000-02-29T00:00:00.000000+00:00'
             ],
             'Year 0001 already in the year 0000'     => [
                 'value'           => '0001-01-01T00:00:00+01:00',
@@ -2293,12 +2547,39 @@ final class InstantTest extends TestCase
         ];
     }
 
+    public static function unprintableStringsDataProvider(): array
+    {
+        return [
+            'Escape sequence'              => [
+                'value'        => "\e[31m2026-02-17T10:30:00Z",
+                'expectedText' => '\033[31m2026-02-17T10:30:00Z'
+            ],
+            'Trailing newline'             => [
+                'value'        => "2026-02-17T10:30:00Z\n",
+                'expectedText' => '2026-02-17T10:30:00Z\n'
+            ],
+            'Text that is not UTF-8'       => [
+                'value'        => "\xFF\x80",
+                'expectedText' => '\377\200'
+            ],
+            'Null byte after an offset'    => [
+                'value'        => "2026-02-17T10:30:00Z\0",
+                'expectedText' => '2026-02-17T10:30:00Z\000'
+            ],
+            'Null byte in database format' => [
+                'value'        => "2026-02-17 10:30:00\0",
+                'expectedText' => '2026-02-17 10:30:00\000'
+            ]
+        ];
+    }
+
     public static function unreachableStringsDataProvider(): array
     {
         return [
             'First second after the range'  => ['value' => '9999-12-31T23:00:00-01:00'],
             'Last second of a local day'    => ['value' => '9999-12-31T23:59:59-01:00'],
-            'Fractional seconds and offset' => ['value' => '9999-12-31T23:59:59.999999-00:01']
+            'Fractional seconds and offset' => ['value' => '9999-12-31T23:59:59.999999-00:01'],
+            'Database text with an offset'  => ['value' => '9999-12-31 23:59:59-03']
         ];
     }
 
@@ -2400,6 +2681,62 @@ final class InstantTest extends TestCase
             'Midnight without microseconds' => [
                 'value'           => '2026-01-01 00:00:00',
                 'expectedIso8601' => '2026-01-01T00:00:00+00:00'
+            ],
+            'Offset in hours, UTC'          => [
+                'value'           => '2026-02-17 08:27:21.106011+00',
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'Offset in hours, negative'     => [
+                'value'           => '1997-12-17 07:37:16-08',
+                'expectedIso8601' => '1997-12-17T15:37:16+00:00'
+            ],
+            'Offset in hours, positive'     => [
+                'value'           => '2026-02-17 08:27:21+09',
+                'expectedIso8601' => '2026-02-16T23:27:21+00:00'
+            ],
+            'Offset with minutes'           => [
+                'value'           => '2026-02-17 08:27:21+05:30',
+                'expectedIso8601' => '2026-02-17T02:57:21+00:00'
+            ],
+            'Offset with minutes, UTC'      => [
+                'value'           => '2026-02-17 10:30:00+00:00',
+                'expectedIso8601' => '2026-02-17T10:30:00+00:00'
+            ],
+            'Offset below one hour'         => [
+                'value'           => '1970-02-17 10:30:00-00:44',
+                'expectedIso8601' => '1970-02-17T11:14:00+00:00'
+            ],
+            'Offset after a space'          => [
+                'value'           => '2026-02-17 08:27:21 -03:00',
+                'expectedIso8601' => '2026-02-17T11:27:21+00:00'
+            ],
+            'Zulu designator'               => [
+                'value'           => '2026-02-17 08:27:21Z',
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'Zulu designator after a space' => [
+                'value'           => '2026-02-17 08:27:21 z',
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'Without leading zeros'         => [
+                'value'           => '2026-2-7 8:27:21',
+                'expectedIso8601' => '2026-02-07T08:27:21+00:00'
+            ],
+            'Two spaces'                    => [
+                'value'           => '2026-02-17  08:27:21',
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'Tab'                           => [
+                'value'           => "2026-02-17\t08:27:21",
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'No-break space'                => [
+                'value'           => "2026-02-17\u{A0}08:27:21",
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
+            ],
+            'Narrow no-break space'         => [
+                'value'           => "2026-02-17\u{202F}08:27:21",
+                'expectedIso8601' => '2026-02-17T08:27:21+00:00'
             ]
         ];
     }

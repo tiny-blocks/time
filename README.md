@@ -9,10 +9,11 @@
         - [now](#now)
         - [fromString](#fromstring)
         - [fromUnixSeconds](#fromunixseconds)
-        - [Converting a DateTimeImmutable](#converting-a-datetimeimmutable)
+        - [fromDateTime](#fromdatetime)
         - [plus and minus](#plus-and-minus)
         - [plusMonths and plusYears](#plusmonths-and-plusyears)
         - [Comparing instants](#comparing-instants)
+        - [compareTo](#compareto)
         - [durationUntil](#durationuntil)
         - [toLocalDate and toTimeOfDay](#tolocaldate-and-totimeofday)
         - [toIso8601](#toiso8601)
@@ -39,6 +40,7 @@
         - [Shifting months and years](#shifting-months-and-years)
         - [atTime](#attime)
         - [Comparing dates](#comparing-dates)
+        - [daysUntil](#daysuntil)
     + [TimeOfDay](#timeofday)
         - [from](#from-1)
         - [fromString](#fromstring-2)
@@ -159,14 +161,15 @@ Instant::fromString(value: '2026-02-17T13:30:00-03:00')->toIso8601();  # 2026-02
 Instant::fromString(value: '2026-02-17 08:27:21.106011')->toIso8601(); # 2026-02-17T08:27:21+00:00
 ```
 
-| Format                                                 | Example                                             |
-|--------------------------------------------------------|-----------------------------------------------------|
-| RFC 3339, with `Z` or an offset of up to 23:59         | `2026-02-17T10:30:00Z`, `2026-02-17T13:30:00-03:00` |
-| Database, without an offset. It is always read as UTC. | `2026-02-17 08:27:21`, `2026-02-17 08:27:21.106011` |
+| Format                                          | Example                                                |
+|-------------------------------------------------|--------------------------------------------------------|
+| RFC 3339, with `Z` or an offset of up to 23:59  | `2026-02-17T10:30:00Z`, `2026-02-17T13:30:00-03:00`    |
+| Database. Without an offset, it is read as UTC. | `2026-02-17 08:27:21`, `2026-02-17 08:27:21.106011+00` |
 
 The fraction of a second is optional. Digits after the sixth are dropped, not rounded.
 
-Raises `InvalidInstant` when the text is in any other format, or is not a real date and time.
+Raises `InvalidInstant` when the text cannot be read, or is not a real date and time. `tryFromString` returns `null`
+instead.
 
 #### fromUnixSeconds
 
@@ -176,13 +179,13 @@ Creates an instant from a Unix timestamp in seconds. A negative number is a mome
 Instant::fromUnixSeconds(seconds: 0)->toIso8601(); # 1970-01-01T00:00:00+00:00
 ```
 
-#### Converting a DateTimeImmutable
+#### fromDateTime
 
-Format it with the microseconds and the offset, and give the text to `fromString`.
+Creates an instant from a native date-time, such as a `DateTimeImmutable`, in any timezone. The microseconds are kept.
 
 ```php
 $dateTime = new DateTimeImmutable('2026-02-17 10:30:00.5', new DateTimeZone('America/Sao_Paulo'));
-Instant::fromString(value: $dateTime->format('Y-m-d\TH:i:s.uP'))->toIso8601(); # 2026-02-17T13:30:00+00:00
+Instant::fromDateTime(dateTime: $dateTime)->toIso8601(); # 2026-02-17T13:30:00+00:00
 ```
 
 #### plus and minus
@@ -236,6 +239,17 @@ Raises `InvalidLocalDate` when the shifted date is outside the years 1 to 9999.
 ```php
 $start = Instant::fromString(value: '2026-02-17T10:00:00Z');
 $start->isBefore(other: Instant::fromString(value: '2026-02-17T11:30:00Z')); # true
+```
+
+#### compareTo
+
+Returns a negative number, zero, or a positive number when this instant is before, the same moment as, or after the
+other. Use it to sort.
+
+```php
+$instants = [Instant::fromUnixSeconds(seconds: 60), Instant::fromUnixSeconds(seconds: 0)];
+usort($instants, static fn(Instant $left, Instant $right): int => $left->compareTo(other: $right));
+$instants[0]->toUnixSeconds(); # 0
 ```
 
 #### durationUntil
@@ -296,15 +310,17 @@ $instant->toDateTimeImmutable()->format('d/m/Y H:i:s.u'); # 17/02/2026 10:30:00.
 
 #### Storing in a database
 
-Write the instant with the format below, and read the column back with `fromString`.
+Write the instant with `toDatabaseText`, always in UTC, and read the column back with `fromString`.
 
 ```php
 $instant = Instant::fromString(value: '2026-02-17T10:30:00.272097Z');
-$instant->toDateTimeImmutable()->format('Y-m-d H:i:s.u'); # 2026-02-17 10:30:00.272097
+$instant->toDatabaseText(); # 2026-02-17 10:30:00.272097
 ```
 
 **The column needs six fraction digits, such as `DATETIME(6)` in MySQL, or the microseconds are lost.** If the database
-converts timestamps to the timezone of the session, set the session to UTC.
+converts timestamps to the timezone of the session, set the session to UTC. **For a column with a timezone, such as
+`TIMESTAMPTZ`, write [`toIso8601`](#toiso8601) with `Precision::Microseconds` instead, because this text has no
+offset.**
 
 ### Duration
 
@@ -350,7 +366,8 @@ Raises `InvalidSeconds` when the other is zero.
 
 #### Comparing durations
 
-`isLessThan` and `isGreaterThan` compare with another duration, and `isZero` tells whether there is no time.
+`isLessThan`, `isGreaterThan`, and [compareTo](#compareto) compare with another duration, and `isZero` tells whether
+there is no time.
 
 ```php
 $short = Duration::fromMinutes(minutes: 15);
@@ -442,7 +459,8 @@ LocalDate::of(year: 2026, month: 5, day: 23)->toIso8601(); # 2026-05-23
 
 #### fromString
 
-Reads a date in the format `YYYY-MM-DD`. Any other format raises `InvalidLocalDate`.
+Reads a date in the format `YYYY-MM-DD`. Any other format raises `InvalidLocalDate`, and `tryFromString` returns
+`null` instead.
 
 ```php
 LocalDate::fromString(value: '2026-05-23')->dayOfMonth(); # 23
@@ -512,11 +530,21 @@ Raises `InvalidInstant` when the moment is after the year 9999 in UTC.
 
 #### Comparing dates
 
-`isBefore`, `isAfter`, `isBeforeOrEqual`, and `isAfterOrEqual` compare with another date.
+`isBefore`, `isAfter`, `isBeforeOrEqual`, `isAfterOrEqual`, and [compareTo](#compareto) compare with another date.
 
 ```php
 $date = LocalDate::of(year: 2026, month: 5, day: 23);
 $date->isBefore(other: LocalDate::of(year: 2026, month: 6, day: 10)); # true
+```
+
+#### daysUntil
+
+Counts the days to another date. The result is negative when the other date is earlier.
+
+```php
+$date = LocalDate::of(year: 2026, month: 5, day: 23);
+$date->daysUntil(other: LocalDate::of(year: 2026, month: 6, day: 10)); # 18
+$date->daysUntil(other: LocalDate::of(year: 2026, month: 5, day: 20)); # -3
 ```
 
 ### TimeOfDay
@@ -536,13 +564,14 @@ Raises `InvalidTimeOfDay` when the hour or the minute is out of range.
 
 #### fromString
 
-Reads `HH:MM` and `HH:MM:SS`, the format of many databases. **The seconds are discarded.**
+Reads `HH:MM` and `HH:MM:SS`, with or without a fraction, the format of many databases. **The seconds are discarded.**
 
 ```php
 TimeOfDay::fromString(value: '18:45:10')->toString(); # 18:45
 ```
 
 Raises `InvalidTimeOfDay` when the text has another format or is out of range. The hour needs two digits.
+`tryFromString` returns `null` instead.
 
 #### fromInstant
 
@@ -563,7 +592,8 @@ TimeOfDay::noon()->toString();     # 12:00
 
 #### Comparing times
 
-`isBefore`, `isAfter`, `isBeforeOrEqual`, and `isAfterOrEqual` compare with another time of day.
+`isBefore`, `isAfter`, `isBeforeOrEqual`, `isAfterOrEqual`, and [compareTo](#compareto) compare with another time of
+day.
 
 ```php
 TimeOfDay::from(hour: 8, minute: 30)->isBefore(other: TimeOfDay::noon()); # true
@@ -639,7 +669,7 @@ Timezone::from(identifier: 'America/Sao_Paulo')->toString(); # America/Sao_Paulo
 A former name, such as `Asia/Calcutta`, is accepted and kept. It is not equal to the current name, `Asia/Kolkata`.
 
 Raises `InvalidTimezone` for an offset such as `+03:00`, an abbreviation such as `PDT`, and an identifier in another
-case.
+case. `tryFrom` returns `null` instead.
 
 #### utc
 
@@ -780,7 +810,7 @@ final readonly class PsrWallClock implements WallClock
 
     public function now(): Instant
     {
-        return Instant::fromString(value: $this->clock->now()->format('Y-m-d\TH:i:s.uP'));
+        return Instant::fromDateTime(dateTime: $this->clock->now());
     }
 }
 ```
@@ -826,7 +856,7 @@ A reading is not a date. Only the difference between two readings of the same cl
 ### Equality
 
 Values are compared by content, never by instance. `Instant`, `Duration`, `Period`, `LocalDate`, `TimeOfDay`,
-`Timezone`, and `Elapsed` have both methods. `DayOfWeek` is an enum, so compare it with `===`.
+`Timezone`, `Timezones`, and `Elapsed` have both methods. `DayOfWeek` is an enum, so compare it with `===`.
 
 #### equals
 
@@ -908,18 +938,17 @@ The values go through the same factories as in your code and raise the same exce
 
 #### Keeping microseconds
 
-Register a codec for `Instant` to keep the fraction of a second in a mapper. It replaces the default form in that mapper
-only.
+Write with `preservingMicroseconds()` to keep the fraction of a second of every `Instant`, also inside a `Period`. A
+text without the fraction is still read.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use TinyBlocks\Mapper\Codec;
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\Precision;
 
 final readonly class Event
 {
@@ -928,20 +957,13 @@ final readonly class Event
     }
 }
 
-$mapper = Mapper::create()->withMapping(
-    type: Instant::class,
-    mapping: Codec::from(
-        decode: static fn(string $value): Instant => Instant::fromString(value: $value),
-        encode: static fn(Instant $instant): string => $instant->toIso8601(precision: Precision::Microseconds)
-    )
-);
-$source = '{"name":"launch","occurredAt":"2026-02-17T10:30:00.123456+00:00"}';
+$event = new Event(name: 'launch', occurredAt: Instant::fromString(value: '2026-02-17T10:30:00.123456Z'));
 
-$mapper->toJson(source: $mapper->toObject(type: Event::class, source: $source));
+Mapper::create()->toJson(source: $event, configuration: Configuration::default()->preservingMicroseconds());
 # {"name":"launch","occurredAt":"2026-02-17T10:30:00.123456+00:00"}
 ```
 
-A `Period` that starts and ends within the same second needs this codec. Without the fraction, its two bounds are
+A `Period` that starts and ends within the same second needs this option. Without the fraction, its two bounds are
 written as the same moment, and reading them raises `InvalidPeriod`.
 
 ## FAQ

@@ -12,6 +12,44 @@ use TinyBlocks\Time\TimeOfDay;
 
 final class TimeOfDayTest extends TestCase
 {
+    #[DataProvider('refusedTimesDataProvider')]
+    public function testTryFromStringWhenInvalidThenNull(string $value): void
+    {
+        /** @Given a string that is not a time of day */
+        /** @When trying to create a TimeOfDay from it */
+        $time = TimeOfDay::tryFromString(value: $value);
+
+        /** @Then there is no time of day */
+        self::assertNull($time);
+    }
+
+    public function testCompareToWhenEqualThenReturnsZero(): void
+    {
+        /** @Given a time */
+        $time = TimeOfDay::from(hour: 9, minute: 59);
+
+        /** @When comparing it with an equal time */
+        $comparison = $time->compareTo(other: TimeOfDay::from(hour: 9, minute: 59));
+
+        /** @Then the result is zero */
+        self::assertSame(0, $comparison);
+    }
+
+    public function testCompareToWhenLaterThenReturnsPositive(): void
+    {
+        /** @Given a later time */
+        $later = TimeOfDay::from(hour: 10, minute: 0);
+
+        /** @And an earlier time */
+        $earlier = TimeOfDay::from(hour: 9, minute: 59);
+
+        /** @When comparing the first with the second */
+        $comparison = $later->compareTo(other: $earlier);
+
+        /** @Then the result is a positive number */
+        self::assertGreaterThan(0, $comparison);
+    }
+
     public function testToDurationWhenMidnightThenReturnsZero(): void
     {
         /** @Given midnight */
@@ -37,6 +75,21 @@ final class TimeOfDayTest extends TestCase
 
         /** @And the string representation should be '12:00' */
         self::assertSame('12:00', $time->toString());
+    }
+
+    public function testCompareToWhenEarlierThenReturnsNegative(): void
+    {
+        /** @Given an earlier time */
+        $earlier = TimeOfDay::from(hour: 9, minute: 59);
+
+        /** @And a later time */
+        $later = TimeOfDay::from(hour: 10, minute: 0);
+
+        /** @When comparing the first with the second */
+        $comparison = $earlier->compareTo(other: $later);
+
+        /** @Then the result is a negative number */
+        self::assertLessThan(0, $comparison);
     }
 
     public function testFromStringWhenValidThenReturnsTimeOfDay(): void
@@ -180,6 +233,17 @@ final class TimeOfDayTest extends TestCase
         self::assertTrue($result);
     }
 
+    #[DataProvider('acceptedTimesDataProvider')]
+    public function testTryFromStringWhenValidThenTimeOfDayIsCreated(string $value, string $expectedTime): void
+    {
+        /** @Given a string that is a time of day */
+        /** @When trying to create a TimeOfDay from it */
+        $time = TimeOfDay::tryFromString(value: $value);
+
+        /** @Then the hour and the minute are the ones of the string */
+        self::assertSame($expectedTime, $time?->toString());
+    }
+
     public function testFromStringWhenEmptyThenThrowsInvalidTimeOfDay(): void
     {
         /** @Then an exception indicating that the format is invalid should be thrown */
@@ -202,6 +266,17 @@ final class TimeOfDayTest extends TestCase
 
         /** @Then isAfterOrEqual should return true */
         self::assertTrue($result);
+    }
+
+    #[DataProvider('acceptedTimesDataProvider')]
+    public function testFromStringWhenAcceptedThenReturnsHourAndMinute(string $value, string $expectedTime): void
+    {
+        /** @Given a string that is a time of day */
+        /** @When creating a TimeOfDay from it */
+        $time = TimeOfDay::fromString(value: $value);
+
+        /** @Then the hour and the minute are the ones of the string */
+        self::assertSame($expectedTime, $time->toString());
     }
 
     public function testIsBeforeOrEqualWhenEqualToOtherThenReturnsTrue(): void
@@ -484,18 +559,20 @@ final class TimeOfDayTest extends TestCase
     {
         /** @Then an exception indicating that hour is out of range should be thrown */
         $this->expectException(InvalidTimeOfDay::class);
+        $this->expectExceptionMessage('Hour must be between 0 and 23, got <24>.');
 
-        /** @When parsing a string with hour 25 */
-        TimeOfDay::fromString(value: '25:00');
+        /** @When parsing a string with hour 24 */
+        TimeOfDay::fromString(value: '24:00');
     }
 
     public function testFromStringWhenMinuteIsOutOfRangeThenThrowsInvalidTimeOfDay(): void
     {
         /** @Then an exception indicating that minute is out of range should be thrown */
         $this->expectException(InvalidTimeOfDay::class);
+        $this->expectExceptionMessage('Minute must be between 0 and 59, got <60>.');
 
         /** @When parsing a string with minute 60 */
-        TimeOfDay::fromString(value: '10:60');
+        TimeOfDay::fromString(value: '23:60');
     }
 
     public function testDurationUntilWhenEndIsBeforeStartThenThrowsInvalidTimeOfDay(): void
@@ -511,6 +588,19 @@ final class TimeOfDayTest extends TestCase
 
         /** @When calculating the duration */
         $from->durationUntil(other: $to);
+    }
+
+    public function testFromStringWhenTextHasUnprintableBytesThenMessageEscapesThem(): void
+    {
+        /** @Given a time followed by an escape sequence */
+        $value = "10:30\e[31m";
+
+        /** @Then the message of the exception should carry the sequence escaped */
+        $this->expectException(InvalidTimeOfDay::class);
+        $this->expectExceptionMessage('Time of day <10:30\033[31m> must be in HH:MM format.');
+
+        /** @When trying to create a TimeOfDay from it */
+        TimeOfDay::fromString(value: $value);
     }
 
     public function testToMinutesSinceMidnightWhenNoonThenReturnsSevenHundredTwenty(): void
@@ -582,6 +672,34 @@ final class TimeOfDayTest extends TestCase
 
         /** @When parsing a string with a prefix before a valid HH:MM pattern */
         TimeOfDay::fromString(value: 'abc08:30');
+    }
+
+    public static function refusedTimesDataProvider(): array
+    {
+        return [
+            'Hour 24'                   => ['value' => '24:00'],
+            'Minute 60'                 => ['value' => '10:60'],
+            'Second 60'                 => ['value' => '10:30:60'],
+            'Empty string'              => ['value' => ''],
+            'One digit hour'            => ['value' => '8:30'],
+            'Trailing newline'          => ['value' => "10:30\n"],
+            'Fraction of a minute'      => ['value' => '08:30.5'],
+            'Fraction without digits'   => ['value' => '08:30:00.'],
+            'Text after the fraction'   => ['value' => '08:30:00.1x'],
+            'Second 60 with a fraction' => ['value' => '08:30:60.1']
+        ];
+    }
+
+    public static function acceptedTimesDataProvider(): array
+    {
+        return [
+            'First minute'             => ['value' => '00:00', 'expectedTime' => '00:00'],
+            'Last minute'              => ['value' => '23:59', 'expectedTime' => '23:59'],
+            'With seconds'             => ['value' => '18:45:10', 'expectedTime' => '18:45'],
+            'Fraction of one digit'    => ['value' => '08:30:00.5', 'expectedTime' => '08:30'],
+            'Fraction of six digits'   => ['value' => '08:30:00.000000', 'expectedTime' => '08:30'],
+            'Fraction of seven digits' => ['value' => '17:51:59.7812345', 'expectedTime' => '17:51']
+        ];
     }
 
     public static function newlineEndedTimesDataProvider(): array

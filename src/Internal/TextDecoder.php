@@ -4,35 +4,28 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time\Internal;
 
-use DateTimeImmutable;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
-use TinyBlocks\Time\Internal\Decoders\DatabaseDateTimeDecoder;
-use TinyBlocks\Time\Internal\Decoders\OffsetDateTimeDecoder;
+use TinyBlocks\Time\Internal\Decoders\IsoDateTimeDecoder;
+use TinyBlocks\Time\Internal\Decoders\UnpaddedDateTimeDecoder;
 
-final readonly class TextDecoder
+final class TextDecoder
 {
-    private function __construct(private array $decoders)
+    private function __construct()
     {
     }
 
-    public static function create(): TextDecoder
+    public static function decode(string $value): ?string
     {
-        return new TextDecoder(decoders: [
-            new OffsetDateTimeDecoder(),
-            new DatabaseDateTimeDecoder()
-        ]);
+        $canonical = IsoDateTimeDecoder::decode(value: $value);
+        $canonical ??= UnpaddedDateTimeDecoder::decode(value: $value);
+
+        return $canonical;
     }
 
-    public function decode(string $value): DateTimeImmutable
+    public static function refusalOf(string $value): InvalidInstant
     {
-        foreach ($this->decoders as $decoder) {
-            $decoded = $decoder->decode(value: $value);
-
-            if ($decoded !== null) {
-                return $decoded;
-            }
-        }
-
-        throw InvalidInstant::becauseValueCannotBeDecoded(value: $value);
+        return is_null(TextDecoder::decode(value: $value))
+            ? InvalidInstant::becauseValueCannotBeDecoded(value: $value)
+            : InvalidInstant::becauseMomentIsOutOfRange();
     }
 }

@@ -56,6 +56,18 @@ final class DurationTest extends TestCase
         self::assertSame(1800, $result);
     }
 
+    public function testCompareToWhenEqualThenReturnsZero(): void
+    {
+        /** @Given a duration */
+        $duration = Duration::fromSeconds(seconds: 9);
+
+        /** @When comparing it with an equal duration */
+        $comparison = $duration->compareTo(other: Duration::fromSeconds(seconds: 9));
+
+        /** @Then the result is zero */
+        self::assertSame(0, $comparison);
+    }
+
     public function testToDaysWhenHasRemainderThenTruncates(): void
     {
         /** @Given a Duration of 36 hours */
@@ -115,6 +127,21 @@ final class DurationTest extends TestCase
         self::assertTrue($duration->isZero());
     }
 
+    public function testCompareToWhenLongerThenReturnsPositive(): void
+    {
+        /** @Given a longer duration */
+        $longer = Duration::fromSeconds(seconds: 10);
+
+        /** @And a shorter duration */
+        $shorter = Duration::fromSeconds(seconds: 9);
+
+        /** @When comparing the first with the second */
+        $comparison = $longer->compareTo(other: $shorter);
+
+        /** @Then the result is a positive number */
+        self::assertGreaterThan(0, $comparison);
+    }
+
     public function testToDaysWhenExactMultipleThenReturnsDays(): void
     {
         /** @Given a Duration of 3 days */
@@ -137,6 +164,21 @@ final class DurationTest extends TestCase
 
         /** @Then it should return 1 (truncated from 1.67) */
         self::assertSame(1, $result);
+    }
+
+    public function testCompareToWhenShorterThenReturnsNegative(): void
+    {
+        /** @Given a shorter duration */
+        $shorter = Duration::fromSeconds(seconds: 9);
+
+        /** @And a longer duration */
+        $longer = Duration::fromSeconds(seconds: 10);
+
+        /** @When comparing the first with the second */
+        $comparison = $shorter->compareTo(other: $longer);
+
+        /** @Then the result is a negative number */
+        self::assertLessThan(0, $comparison);
     }
 
     public function testFromSecondsWhenZeroThenHoldsZeroSeconds(): void

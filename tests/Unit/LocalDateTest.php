@@ -164,6 +164,18 @@ final class LocalDateTest extends TestCase
         self::assertTrue($isBeforeOrEqual);
     }
 
+    public function testCompareToWhenEqualThenReturnsZero(): void
+    {
+        /** @Given a date */
+        $date = LocalDate::of(year: 2026, month: 9, day: 30);
+
+        /** @When comparing it with an equal date */
+        $comparison = $date->compareTo(other: LocalDate::of(year: 2026, month: 9, day: 30));
+
+        /** @Then the result is zero */
+        self::assertSame(0, $comparison);
+    }
+
     public function testIsAfterOrEqualWhenBeforeThenFalse(): void
     {
         /** @Given an earlier date */
@@ -286,6 +298,21 @@ final class LocalDateTest extends TestCase
         self::assertSame('2026-05-23', $shifted->toIso8601());
     }
 
+    public function testCompareToWhenLaterThenReturnsPositive(): void
+    {
+        /** @Given a later date */
+        $later = LocalDate::of(year: 2026, month: 10, day: 1);
+
+        /** @And an earlier date */
+        $earlier = LocalDate::of(year: 2026, month: 9, day: 30);
+
+        /** @When comparing the first with the second */
+        $comparison = $later->compareTo(other: $earlier);
+
+        /** @Then the result is a positive number */
+        self::assertGreaterThan(0, $comparison);
+    }
+
     public function testOfWhenDayAboveMaxThenInvalidLocalDate(): void
     {
         /** @Then an exception indicating invalid components should be thrown */
@@ -318,6 +345,17 @@ final class LocalDateTest extends TestCase
 
         /** @Then the year is shifted forward and the month and day are preserved */
         self::assertSame('2028-05-15', $shifted->toIso8601());
+    }
+
+    #[DataProvider('invalidStringsDataProvider')]
+    public function testTryFromStringWhenInvalidValueThenNull(string $value): void
+    {
+        /** @Given a string that is not a calendar date */
+        /** @When trying to create a LocalDate from it */
+        $date = LocalDate::tryFromString(value: $value);
+
+        /** @Then there is no date */
+        self::assertNull($date);
     }
 
     public function testFromStringThenRoundTripsThroughIso8601(): void
@@ -394,6 +432,21 @@ final class LocalDateTest extends TestCase
         /** @Then today's date falls within the before/after bracket */
         self::assertGreaterThanOrEqual($before, $today->toIso8601());
         self::assertLessThanOrEqual($after, $today->toIso8601());
+    }
+
+    public function testCompareToWhenEarlierThenReturnsNegative(): void
+    {
+        /** @Given an earlier date */
+        $earlier = LocalDate::of(year: 2026, month: 9, day: 30);
+
+        /** @And a later date */
+        $later = LocalDate::of(year: 2026, month: 10, day: 1);
+
+        /** @When comparing the first with the second */
+        $comparison = $earlier->compareTo(other: $later);
+
+        /** @Then the result is a negative number */
+        self::assertLessThan(0, $comparison);
     }
 
     public function testMinusDaysWhenPositiveThenShiftsBackward(): void
@@ -691,6 +744,18 @@ final class LocalDateTest extends TestCase
         self::assertSame('2024-02-29', $iso);
     }
 
+    public function testTryFromStringWhenValidIso8601ThenDateIsCreated(): void
+    {
+        /** @Given a valid ISO 8601 date string */
+        $value = '2026-05-23';
+
+        /** @When trying to create a LocalDate from it */
+        $date = LocalDate::tryFromString(value: $value);
+
+        /** @Then the date is the one of the string */
+        self::assertSame($value, $date?->toIso8601());
+    }
+
     public function testPlusDaysWhenCrossesMonthBoundaryThenShiftsMonth(): void
     {
         /** @Given a date near the end of May */
@@ -713,6 +778,17 @@ final class LocalDateTest extends TestCase
 
         /** @Then the result crosses into the following year */
         self::assertSame('2027-02-15', $shifted->toIso8601());
+    }
+
+    #[DataProvider('countedDaysDataProvider')]
+    public function testDaysUntilWhenOtherDateGivenThenReturnsSignedDays(string $from, string $to, int $expected): void
+    {
+        /** @Given two dates */
+        /** @When counting the days from the first to the second */
+        $days = LocalDate::fromString(value: $from)->daysUntil(other: LocalDate::fromString(value: $to));
+
+        /** @Then the count is negative only when the second date is earlier */
+        self::assertSame($expected, $days);
     }
 
     public function testMinusDaysWhenCrossesMonthBoundaryThenShiftsMonth(): void
@@ -1019,6 +1095,18 @@ final class LocalDateTest extends TestCase
         $date->plusMonths(months: PHP_INT_MAX);
     }
 
+    public function testTodayWhenZonesNeverShareADateThenDateIsTheOneOfTheZone(): void
+    {
+        /** @Given today in Pago Pago, twenty-five hours behind Kiritimati */
+        $dateInPagoPago = LocalDate::today(zone: Timezone::from(identifier: 'Pacific/Pago_Pago'));
+
+        /** @When getting today's local date in Kiritimati */
+        $dateInKiritimati = LocalDate::today(zone: Timezone::from(identifier: 'Pacific/Kiritimati'));
+
+        /** @Then the date in Kiritimati is always the later one */
+        self::assertTrue($dateInKiritimati->isAfter(other: $dateInPagoPago));
+    }
+
     public function testInstantToLocalDateWhenInUtcThenRoundTripsThroughIso8601(): void
     {
         /** @Given an Instant at a known UTC moment */
@@ -1132,6 +1220,19 @@ final class LocalDateTest extends TestCase
         self::assertFalse($one->isBefore(other: $other));
         self::assertTrue($one->isAfterOrEqual(other: $other));
         self::assertTrue($one->isBeforeOrEqual(other: $other));
+    }
+
+    public function testFromStringWhenTextHasUnprintableBytesThenMessageEscapesThem(): void
+    {
+        /** @Given a date followed by a newline */
+        $value = "2026-05-23\n";
+
+        /** @Then the message of the exception should carry the newline escaped */
+        $this->expectException(InvalidLocalDate::class);
+        $this->expectExceptionMessage('The value <2026-05-23\n> is not a valid local date.');
+
+        /** @When trying to create a LocalDate from it */
+        LocalDate::fromString(value: $value);
     }
 
     public function testPlusMonthsWhenTargetIsFourHundredYearLeapThenClampsToLeapDay(): void
@@ -1252,6 +1353,18 @@ final class LocalDateTest extends TestCase
         ];
     }
 
+    public static function countedDaysDataProvider(): array
+    {
+        return [
+            'Same day'                  => ['from' => '2026-05-23', 'to' => '2026-05-23', 'expected' => 0],
+            'Earlier date'              => ['from' => '2026-03-01', 'to' => '2026-02-01', 'expected' => -28],
+            'Leap February'             => ['from' => '2028-02-01', 'to' => '2028-03-01', 'expected' => 29],
+            'First to last date'        => ['from' => '0001-01-01', 'to' => '9999-12-31', 'expected' => 3652058],
+            'Last to first date'        => ['from' => '9999-12-31', 'to' => '0001-01-01', 'expected' => -3652058],
+            'Next day over a month end' => ['from' => '2026-04-30', 'to' => '2026-05-01', 'expected' => 1]
+        ];
+    }
+
     public static function civilDateTimeDataProvider(): array
     {
         return [
@@ -1346,6 +1459,13 @@ final class LocalDateTest extends TestCase
                 'zone'     => 'America/Argentina/Catamarca',
                 'expected' => '2004-06-01T04:00:00+00:00'
             ],
+            'Gap that also changes the standard time' => [
+                'date'     => '2007-03-11',
+                'hour'     => 3,
+                'minute'   => 30,
+                'zone'     => 'America/Indiana/Winamac',
+                'expected' => '2007-03-11T09:30:00+00:00'
+            ],
             'Last minute before a repeated day'       => [
                 'date'     => '1892-07-03',
                 'hour'     => 23,
@@ -1387,7 +1507,6 @@ final class LocalDateTest extends TestCase
             'Wrong separator'                  => ['value' => '2026/05/23'],
             'Missing separators'               => ['value' => '20260523'],
             'Year zero'                        => ['value' => '0000-01-01'],
-            'Trailing newline'                 => ['value' => "2026-05-23\n"],
             'Single-digit month'               => ['value' => '2026-5-23'],
             'Single-digit day'                 => ['value' => '2026-05-3'],
             'Full datetime string'             => ['value' => '2026-05-23T00:00:00+00:00'],

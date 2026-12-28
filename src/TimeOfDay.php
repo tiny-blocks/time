@@ -19,7 +19,7 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
 {
     use ValueObjectBehavior;
 
-    private const string PATTERN = '/^(?P<hour>\d{2}):(?P<minute>\d{2})(?::(?:[0-5]\d))?$/D';
+    private const string PATTERN = '/^(?P<hour>\d{2}):(?P<minute>\d{2})(?::[0-5]\d(?:\.\d++)?)?$/D';
 
     private const int MAX_HOUR = 23;
     private const int MAX_MINUTE = 59;
@@ -72,9 +72,9 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
 
     /**
      * Creates a TimeOfDay from a string in "HH:MM" or "HH:MM:SS" format.
-     * When seconds are present, they are discarded.
+     * The seconds may have a fraction with any number of digits. When seconds are present, they are discarded.
      *
-     * @param string $value The time string (e.g. "08:30", "14:00", "08:30:00").
+     * @param string $value The time string (e.g. "08:30", "08:30:00", "08:30:00.000").
      * @return TimeOfDay The created time of day.
      * @throws InvalidTimeOfDay If the format is invalid or values are out of range.
      */
@@ -98,6 +98,29 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
     public static function fromInstant(Instant $instant): TimeOfDay
     {
         return $instant->toTimeOfDay(zone: Timezone::utc());
+    }
+
+    /**
+     * Creates a TimeOfDay from a time string, or returns null when the string is refused.
+     *
+     * <p>Reads exactly what {@see TimeOfDay::fromString()} reads. Use it when a text that is not a time of day is
+     * an expected answer.</p>
+     *
+     * @param string $value The time string (e.g. "08:30", "08:30:00", "08:30:00.000").
+     * @return TimeOfDay|null The created time of day, or null where {@see TimeOfDay::fromString()} throws.
+     */
+    public static function tryFromString(string $value): ?TimeOfDay
+    {
+        if (preg_match(self::PATTERN, $value, $matches) !== 1) {
+            return null;
+        }
+
+        $hour = (int)$matches['hour'];
+        $minute = (int)$matches['minute'];
+
+        return $hour <= self::MAX_HOUR && $minute <= self::MAX_MINUTE
+            ? new TimeOfDay(hour: $hour, minute: $minute)
+            : null;
     }
 
     /**
@@ -132,6 +155,18 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
         $template = '%02d:%02d';
 
         return sprintf($template, $this->hour, $this->minute);
+    }
+
+    /**
+     * Compares this time with another, for sorting.
+     *
+     * @param TimeOfDay $other The time to compare against.
+     * @return int A negative number, zero, or a positive number when this time is before, equal to,
+     *             or after the other.
+     */
+    public function compareTo(TimeOfDay $other): int
+    {
+        return ($this->toMinutesSinceMidnight() <=> $other->toMinutesSinceMidnight());
     }
 
     /**
