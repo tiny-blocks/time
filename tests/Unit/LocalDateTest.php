@@ -957,6 +957,22 @@ final class LocalDateTest extends TestCase
         $date->plusDays(days: $days);
     }
 
+    #[DataProvider('dayBeginningsDataProvider')]
+    public function testStartOfDayWhenZoneGivenThenReturnsTheFirstMidnight(
+        string $date,
+        string $zone,
+        string $expected
+    ): void {
+        /** @Given a civil date and the zone it is read in */
+        $localDate = LocalDate::fromString(value: $date);
+
+        /** @When its first moment is asked for in that zone */
+        $instant = $localDate->startOfDay(zone: Timezone::from(identifier: $zone));
+
+        /** @Then the instant is the midnight that begins the date */
+        self::assertSame($expected, $instant->toIso8601());
+    }
+
     public function testInstantToLocalDateWhenLastSecondOfRangeThenLastDate(): void
     {
         /** @Given an Instant at the last second of the supported range */
@@ -1493,6 +1509,37 @@ final class LocalDateTest extends TestCase
                 'minute'   => 59,
                 'zone'     => 'Europe/Berlin',
                 'expected' => '9999-12-31T22:59:00+00:00'
+            ]
+        ];
+    }
+
+    public static function dayBeginningsDataProvider(): array
+    {
+        return [
+            'Midnight in UTC'                     => [
+                'date'     => '2026-02-17',
+                'zone'     => 'UTC',
+                'expected' => '2026-02-17T00:00:00+00:00'
+            ],
+            'Midnight of a zone behind UTC'       => [
+                'date'     => '2026-02-17',
+                'zone'     => 'America/New_York',
+                'expected' => '2026-02-17T05:00:00+00:00'
+            ],
+            'Midnight skipped by the clocks'      => [
+                'date'     => '2018-11-04',
+                'zone'     => 'America/Sao_Paulo',
+                'expected' => '2018-11-04T03:00:00+00:00'
+            ],
+            'Midnight that happens twice'         => [
+                'date'     => '2026-11-01',
+                'zone'     => 'America/Havana',
+                'expected' => '2026-11-01T04:00:00+00:00'
+            ],
+            'Midnight one minute before a repeat' => [
+                'date'     => '2010-11-07',
+                'zone'     => 'America/St_Johns',
+                'expected' => '2010-11-07T02:30:00+00:00'
             ]
         ];
     }

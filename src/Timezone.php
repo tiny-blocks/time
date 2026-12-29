@@ -8,6 +8,7 @@ use DateTimeZone;
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\TimezoneDatabase;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -23,6 +24,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'from')]
 final readonly class Timezone implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private function __construct(public string $value)
@@ -71,21 +73,21 @@ final readonly class Timezone implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the Timezone as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The IANA timezone identifier, quotes included.
+     */
+    public function toJson(): string
+    {
+        return json_encode($this->value, JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Returns the Timezone as a string.
      *
      * @return string The IANA timezone identifier.
      */
     public function toString(): string
-    {
-        return $this->value;
-    }
-
-    /**
-     * Returns the timezone as a JSON string, the text of {@see Timezone::toString()}.
-     *
-     * @return string The IANA timezone identifier, the text the mapper writes.
-     */
-    public function jsonSerialize(): string
     {
         return $this->value;
     }

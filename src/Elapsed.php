@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use JsonSerializable;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -18,6 +19,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
  */
 final readonly class Elapsed implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private const int NANOSECONDS_PER_MILLISECOND = 1_000_000;
@@ -38,13 +40,13 @@ final readonly class Elapsed implements ValueObject, JsonSerializable
     }
 
     /**
-     * Returns the elapsed interval as a JSON number.
+     * Returns the Elapsed as JSON, the form <code>json_encode</code> and the mapper write.
      *
-     * @return int The elapsed interval in nanoseconds, the number the mapper writes.
+     * @return string The number of nanoseconds.
      */
-    public function jsonSerialize(): int
+    public function toJson(): string
     {
-        return $this->nanoseconds;
+        return json_encode($this->nanoseconds, JSON_THROW_ON_ERROR);
     }
 
     /**

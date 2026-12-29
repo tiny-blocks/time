@@ -9,6 +9,7 @@ use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidPeriod;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -22,6 +23,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'from')]
 final readonly class Period implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private function __construct(public Instant $from, public Instant $to)
@@ -64,6 +66,16 @@ final readonly class Period implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the Period as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The bounds, <code>from</code> and <code>to</code>, each as in {@see Instant::toJson()}.
+     */
+    public function toJson(): string
+    {
+        return json_encode(['from' => $this->from, 'to' => $this->to], JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Checks whether the given instant falls within this period (inclusive start, exclusive end).
      *
      * @param Instant $instant The instant to check.
@@ -97,15 +109,5 @@ final readonly class Period implements ValueObject, JsonSerializable
     {
         return $this->from->isBefore(other: $other->to)
             && $other->from->isBefore(other: $this->to);
-    }
-
-    /**
-     * Returns the period as the structure the mapper writes by default.
-     *
-     * @return array{from: Instant, to: Instant} The bounds, each written as in {@see Instant::jsonSerialize()}.
-     */
-    public function jsonSerialize(): array
-    {
-        return ['from' => $this->from, 'to' => $this->to];
     }
 }

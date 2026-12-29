@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\Appointment;
 use TinyBlocks\Mapper\Mapper;
@@ -19,6 +20,25 @@ use TinyBlocks\Time\Timezones;
 
 final class JsonTest extends TestCase
 {
+    #[DataProvider('writtenForms')]
+    public function testToJsonThenGivesTheTextJsonEncodeWrites(
+        string $expected,
+        Duration|Elapsed|Instant|LocalDate|Period|TimeOfDay|Timezone|Timezones $value
+    ): void {
+        /** @Given a value of the library */
+        /** @When converting it to JSON */
+        $json = $value->toJson();
+
+        /** @Then it is written in its scalar or structured form */
+        self::assertSame($expected, $json);
+
+        /** @And json_encode writes the same */
+        self::assertSame(json_encode($value), $json);
+
+        /** @And it gives json_encode the same content, with the structures as arrays */
+        self::assertSame(json_decode($json, true), $value->jsonSerialize());
+    }
+
     public function testJsonEncodeWhenValuesAreNestedThenMatchesTheMapper(): void
     {
         /** @Given an instant with a fraction of a second */
@@ -58,5 +78,24 @@ final class JsonTest extends TestCase
 
         /** @And the mapper writes the same */
         self::assertSame(json_decode($json, true), Mapper::create()->toArray(source: $appointment));
+    }
+
+    public static function writtenForms(): array
+    {
+        $from = Instant::fromString(value: '2026-02-17T10:00:00+00:00');
+
+        return [
+            'Period'    => [
+                '{"from":"2026-02-17T10:00:00+00:00","to":"2026-02-17T11:00:00+00:00"}',
+                Period::startingAt(from: $from, duration: Duration::fromHours(hours: 1))
+            ],
+            'Elapsed'   => ['1500', Elapsed::fromNanoseconds(nanoseconds: 1500)],
+            'Instant'   => ['"2026-02-17T10:00:00+00:00"', $from],
+            'Duration'  => ['1800', Duration::fromMinutes(minutes: 30)],
+            'Timezone'  => ['"Asia\/Tokyo"', Timezone::from(identifier: 'Asia/Tokyo')],
+            'LocalDate' => ['"2026-02-17"', LocalDate::of(year: 2026, month: 2, day: 17)],
+            'TimeOfDay' => ['{"hour":10,"minute":30}', TimeOfDay::from(hour: 10, minute: 30)],
+            'Timezones' => ['{"timezones":["UTC","Asia\/Tokyo"]}', Timezones::fromStrings('UTC', 'Asia/Tokyo')]
+        ];
     }
 }

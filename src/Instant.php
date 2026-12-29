@@ -14,6 +14,7 @@ use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
 use TinyBlocks\Time\Internal\IsoMoment;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Time\Internal\TextDecoder;
 use TinyBlocks\Time\Internal\ZonedMoment;
@@ -41,6 +42,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
 final readonly class Instant implements ValueObject, JsonSerializable, ConfigurableScalar
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private function __construct(private string $canonical)
@@ -148,6 +150,19 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
         return new Instant(
             canonical: IsoMoment::shift(seconds: -$duration->toSeconds(), canonical: $this->canonical)
         );
+    }
+
+    /**
+     * Returns the Instant as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * <p>The text has second precision and is the one the mapper writes by default, so a fraction of a second is
+     * not part of it. To send the fraction, encode {@see Instant::toIso8601()} with {@see Precision::Microseconds}.</p>
+     *
+     * @return string The text of {@see Instant::toIso8601()} in seconds, quotes included.
+     */
+    public function toJson(): string
+    {
+        return json_encode($this->toIso8601(), JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -362,19 +377,6 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
         return Duration::fromSeconds(
             seconds: IsoMoment::secondsBetween(from: $this->canonical, to: $other->canonical)
         );
-    }
-
-    /**
-     * Returns the instant as a JSON string, the text of {@see Instant::toIso8601()}.
-     *
-     * <p>The text has second precision and is the one the mapper writes by default, so a fraction of a second is
-     * not part of it. To send the fraction, encode {@see Instant::toIso8601()} with {@see Precision::Microseconds}.</p>
-     *
-     * @return string The ISO 8601 representation in UTC, in seconds.
-     */
-    public function jsonSerialize(): string
-    {
-        return $this->toIso8601();
     }
 
     /**

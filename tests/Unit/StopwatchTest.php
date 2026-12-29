@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\Time\Unit;
 
 use PHPUnit\Framework\TestCase;
+use TinyBlocks\Time\ScriptedMonotonicClock;
 use TinyBlocks\Time\Stopwatch;
 
 final class StopwatchTest extends TestCase
@@ -12,7 +13,7 @@ final class StopwatchTest extends TestCase
     public function testStartWhenClockReadsSameValueTwiceThenElapsedIsZero(): void
     {
         /** @Given a monotonic clock that returns the same reading twice */
-        $clock = new MonotonicClockFake(42, 42);
+        $clock = ScriptedMonotonicClock::reading(42, 42);
 
         /** @And a stopwatch started against that clock */
         $stopwatch = Stopwatch::start(clock: $clock);
@@ -27,7 +28,7 @@ final class StopwatchTest extends TestCase
     public function testElapsedWhenInvokedTwiceThenStartedReadingStaysFixed(): void
     {
         /** @Given a monotonic clock scheduled to return 100, 200, then 300 nanoseconds */
-        $clock = new MonotonicClockFake(100, 200, 300);
+        $clock = ScriptedMonotonicClock::reading(100, 200, 300);
 
         /** @And a stopwatch started against that clock */
         $stopwatch = Stopwatch::start(clock: $clock);
@@ -44,7 +45,7 @@ final class StopwatchTest extends TestCase
     public function testStartWhenClockAdvancesThenElapsedEqualsReadingDifference(): void
     {
         /** @Given a monotonic clock scheduled to return 1,000,000 then 2,500,000 nanoseconds */
-        $clock = new MonotonicClockFake(1_000_000, 2_500_000);
+        $clock = ScriptedMonotonicClock::reading(1_000_000, 2_500_000);
 
         /** @And a stopwatch started against that clock */
         $stopwatch = Stopwatch::start(clock: $clock);

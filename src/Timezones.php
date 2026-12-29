@@ -10,6 +10,7 @@ use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -21,6 +22,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'from')]
 final readonly class Timezones implements Countable, ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     /** @param Collectible<Timezone> $timezones */
@@ -73,6 +75,16 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
     }
 
     /**
+     * Returns the Timezones as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The IANA identifiers under the key <code>timezones</code>.
+     */
+    public function toJson(): string
+    {
+        return json_encode(['timezones' => $this->toStrings()], JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Checks whether the given IANA identifier exists in this collection.
      *
      * @param string $iana The IANA timezone identifier to check (e.g. America/New_York).
@@ -91,16 +103,6 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
     public function toStrings(): array
     {
         return array_column($this->all(), 'value');
-    }
-
-    /**
-     * Returns the collection as the structure the mapper writes.
-     *
-     * @return array{timezones: list<string>} The IANA identifiers under the key <code>timezones</code>.
-     */
-    public function jsonSerialize(): array
-    {
-        return ['timezones' => $this->toStrings()];
     }
 
     /**
