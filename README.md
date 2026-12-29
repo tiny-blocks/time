@@ -39,6 +39,7 @@
         - [plusDays and minusDays](#plusdays-and-minusdays)
         - [Shifting months and years](#shifting-months-and-years)
         - [atTime](#attime)
+        - [startOfDay](#startofday)
         - [Comparing dates](#comparing-dates)
         - [daysUntil](#daysuntil)
     + [TimeOfDay](#timeofday)
@@ -65,12 +66,13 @@
         - [Reading the collection](#reading-the-collection)
     + [Current moment](#current-moment)
         - [WallClock](#wallclock)
-        - [Fixing the moment](#fixing-the-moment)
+        - [FixedWallClock](#fixedwallclock)
         - [Adapting a PSR-20 clock](#adapting-a-psr-20-clock)
     + [Measuring](#measuring)
         - [Stopwatch](#stopwatch)
         - [Elapsed](#elapsed)
         - [MonotonicClock](#monotonicclock)
+        - [ScriptedMonotonicClock](#scriptedmonotonicclock)
     + [Equality](#equality)
         - [equals](#equals)
         - [hashCode](#hashcode)
@@ -528,6 +530,19 @@ Daylight saving time matters in two cases:
 
 Raises `InvalidInstant` when the moment is after the year 9999 in UTC.
 
+#### startOfDay
+
+Returns the midnight of the date in a timezone, the same as [atTime](#attime) with `TimeOfDay::midnight()`.
+
+```php
+$date = LocalDate::of(year: 2018, month: 11, day: 4);
+$date->startOfDay(zone: Timezone::from(identifier: 'America/New_York'))->toIso8601();  # 2018-11-04T04:00:00+00:00
+$date->startOfDay(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toIso8601(); # 2018-11-04T03:00:00+00:00
+```
+
+On that date the clocks of São Paulo went from 23:59 to 01:00, so the day began at 01:00. Where midnight happens twice,
+it is the earlier one.
+
 #### Comparing dates
 
 `isBefore`, `isAfter`, `isBeforeOrEqual`, `isAfterOrEqual`, and [compareTo](#compareto) compare with another date.
@@ -759,32 +774,12 @@ production, and reads the clock of the operating system.
 new SystemWallClock()->now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
 ```
 
-#### Fixing the moment
+#### FixedWallClock
 
-In a test, implement `WallClock` with the moment you need.
+The implementation for tests. It always returns the moment given to `at`.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Time\Instant;
-use TinyBlocks\Time\WallClock;
-
-final readonly class FixedWallClock implements WallClock
-{
-    public function __construct(private Instant $moment)
-    {
-    }
-
-    public function now(): Instant
-    {
-        return $this->moment;
-    }
-}
-
-$clock = new FixedWallClock(moment: Instant::fromString(value: '2026-02-17T10:30:00Z'));
-
+$clock = FixedWallClock::at(moment: Instant::fromString(value: '2026-02-17T10:30:00Z'));
 $clock->now()->toIso8601(); # 2026-02-17T10:30:00+00:00
 ```
 
@@ -843,7 +838,7 @@ Elapsed::fromNanoseconds(nanoseconds: 1562345)->toMilliseconds(); # 1.56
 #### MonotonicClock
 
 The contract that the stopwatch reads, with one method, `nanoseconds`. `SystemMonotonicClock` is the implementation for
-production. Implement the contract to control the time in a test.
+production.
 
 ```php
 $clock = new SystemMonotonicClock();
@@ -852,6 +847,16 @@ $clock->nanoseconds() - $startedAt; # 1250, for example
 ```
 
 A reading is not a date. Only the difference between two readings of the same clock has a meaning.
+
+#### ScriptedMonotonicClock
+
+The implementation for tests. It returns the readings given to `reading` in order, in nanoseconds, and then repeats the
+last one. It needs at least one reading.
+
+```php
+$stopwatch = Stopwatch::start(clock: ScriptedMonotonicClock::reading(0, 1_500_000));
+$stopwatch->elapsed()->toMilliseconds(); # 1.5
+```
 
 ### Equality
 
@@ -900,6 +905,12 @@ same form.
 
 ```php
 json_encode(['day' => DayOfWeek::Tuesday, 'length' => Duration::fromMinutes(minutes: 30)]); # {"day":2,"length":1800}
+```
+
+Each class of the table also has `toJson`, which returns the same JSON as text. `DayOfWeek` is an enum and does not.
+
+```php
+TimeOfDay::from(hour: 10, minute: 30)->toJson(); # {"hour":10,"minute":30}
 ```
 
 **An `Instant` loses its fraction of a second in this form.** To send it, encode the text of

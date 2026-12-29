@@ -7,6 +7,7 @@ namespace TinyBlocks\Time;
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidTimeOfDay;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -17,6 +18,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'from')]
 final readonly class TimeOfDay implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private const string PATTERN = '/^(?P<hour>\d{2}):(?P<minute>\d{2})(?::[0-5]\d(?:\.\d++)?)?$/D';
@@ -124,6 +126,16 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the TimeOfDay as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The numbers under the keys <code>hour</code> and <code>minute</code>.
+     */
+    public function toJson(): string
+    {
+        return json_encode(['hour' => $this->hour, 'minute' => $this->minute], JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Tells whether this time is strictly after another.
      *
      * @param TimeOfDay $other The time to compare against.
@@ -196,16 +208,6 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
         }
 
         return Duration::fromMinutes(minutes: $difference);
-    }
-
-    /**
-     * Returns the time of day as the structure the mapper writes.
-     *
-     * @return array{hour: int, minute: int} The hour and the minute.
-     */
-    public function jsonSerialize(): array
-    {
-        return ['hour' => $this->hour, 'minute' => $this->minute];
     }
 
     /**

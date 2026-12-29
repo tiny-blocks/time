@@ -13,6 +13,7 @@ use TinyBlocks\Time\Internal\CalendarDay;
 use TinyBlocks\Time\Internal\CivilMoment;
 use TinyBlocks\Time\Internal\CivilSeconds;
 use TinyBlocks\Time\Internal\IsoDate;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -30,6 +31,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[ScalarCodec(decode: 'fromString', encode: 'toIso8601')]
 final readonly class LocalDate implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private const int MAX_YEAR = 9999;
@@ -150,6 +152,16 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
         $moment = CivilMoment::from(zone: $zone->toDateTimeZone(), civilSeconds: $civilSeconds);
 
         return Instant::fromUnixSeconds(seconds: $moment->toEarliestUnixSeconds());
+    }
+
+    /**
+     * Returns the LocalDate as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The text of {@see LocalDate::toIso8601()}, quotes included.
+     */
+    public function toJson(): string
+    {
+        return json_encode($this->toIso8601(), JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -339,6 +351,22 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the moment this date begins, its midnight in the given timezone.
+     *
+     * <p>Midnight is resolved as {@see LocalDate::atTime()} resolves any time. Where the clocks skip midnight, the
+     * day begins after the gap, at 01:00 when the gap has one hour. Where midnight happens twice, it is the earlier
+     * of the two.</p>
+     *
+     * @param Timezone $zone The timezone the date is read in.
+     * @return Instant The instant of midnight on this date in that timezone.
+     * @throws InvalidInstant If the moment falls after the year 9999 in UTC.
+     */
+    public function startOfDay(Timezone $zone): Instant
+    {
+        return $this->atTime(time: TimeOfDay::midnight(), zone: $zone);
+    }
+
+    /**
      * Returns a copy of this date shifted backward by the given number of months.
      *
      * <p>A negative count shifts forward. The day is clamped to the last valid day of the target
@@ -352,16 +380,6 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
     public function minusMonths(int $months): LocalDate
     {
         return $this->plusMonths(months: OppositeCount::of(count: $months));
-    }
-
-    /**
-     * Returns the date as a JSON string, the text of {@see LocalDate::toIso8601()}.
-     *
-     * @return string The date in YYYY-MM-DD format, the text the mapper writes.
-     */
-    public function jsonSerialize(): string
-    {
-        return $this->toIso8601();
     }
 
     /**

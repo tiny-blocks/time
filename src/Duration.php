@@ -7,6 +7,7 @@ namespace TinyBlocks\Time;
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
+use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\Seconds;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -18,6 +19,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 #[Factory(method: 'fromSeconds')]
 final readonly class Duration implements ValueObject, JsonSerializable
 {
+    use JsonBehavior;
     use ValueObjectBehavior;
 
     private const int SECONDS_PER_DAY = 86400;
@@ -144,6 +146,16 @@ final readonly class Duration implements ValueObject, JsonSerializable
     }
 
     /**
+     * Returns the Duration as JSON, the form <code>json_encode</code> and the mapper write.
+     *
+     * @return string The number of seconds.
+     */
+    public function toJson(): string
+    {
+        return json_encode($this->toSeconds(), JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * Returns the total number of whole hours in this Duration.
      *
      * @return int The number of whole hours.
@@ -205,15 +217,5 @@ final readonly class Duration implements ValueObject, JsonSerializable
     public function isGreaterThan(Duration $other): bool
     {
         return $this->seconds->isGreaterThan(other: $other->seconds);
-    }
-
-    /**
-     * Returns the duration as a JSON number.
-     *
-     * @return int The number of seconds, the number the mapper writes.
-     */
-    public function jsonSerialize(): int
-    {
-        return $this->toSeconds();
     }
 }
