@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/time/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/time](https://tiny-blocks.github.io/time/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -94,6 +92,8 @@ are refused when they are created.
 
 Moments are always kept in UTC with microsecond precision. A timezone is used only where a calendar date or a wall clock
 is involved, and you name it.
+
+Documentation: [tiny-blocks.github.io/time](https://tiny-blocks.github.io/time/)
 
 ## Installation
 
