@@ -46,7 +46,7 @@ final readonly class Elapsed implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode($this->nanoseconds, JSON_THROW_ON_ERROR);
+        return (string)$this->nanoseconds;
     }
 
     /**

@@ -81,7 +81,10 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
      */
     public function toJson(): string
     {
-        return json_encode(['timezones' => $this->toStrings()], JSON_THROW_ON_ERROR);
+        $template = '{"timezones":[%s]}';
+        $identifiers = array_map(static fn(Timezone $timezone): string => $timezone->toJson(), $this->all());
+
+        return sprintf($template, implode(',', $identifiers));
     }
 
     /**

@@ -391,7 +391,7 @@ Duration::fromMinutes(minutes: 90)->toDays();  # 0
 
 ### Period
 
-The interval between two instants. The start is part of it and the end is not. Both are public properties, `from` and
+The interval between two instants. The start is part of it, and the end is not. Both are public properties, `from` and
 `to`.
 
 #### from

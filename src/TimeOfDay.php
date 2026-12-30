@@ -132,7 +132,9 @@ final readonly class TimeOfDay implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode(['hour' => $this->hour, 'minute' => $this->minute], JSON_THROW_ON_ERROR);
+        $template = '{"hour":%d,"minute":%d}';
+
+        return sprintf($template, $this->hour, $this->minute);
     }
 
     /**

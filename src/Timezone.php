@@ -79,7 +79,9 @@ final readonly class Timezone implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode($this->value, JSON_THROW_ON_ERROR);
+        $template = '"%s"';
+
+        return sprintf($template, str_replace('/', '\/', $this->value));
     }
 
     /**
