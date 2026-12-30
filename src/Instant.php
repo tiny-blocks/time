@@ -162,7 +162,9 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
      */
     public function toJson(): string
     {
-        return json_encode($this->toIso8601(), JSON_THROW_ON_ERROR);
+        $template = '"%s"';
+
+        return sprintf($template, $this->toIso8601());
     }
 
     /**

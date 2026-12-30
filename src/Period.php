@@ -15,7 +15,7 @@ use TinyBlocks\Vo\ValueObjectBehavior;
 
 /**
  * Represents a half-open time interval [from, to) between two UTC instants.
- * The start is inclusive and the end is exclusive.
+ * The start is inclusive, and the end is exclusive.
  *
  * <p>The mapper writes both bounds in seconds by default, so a period within one second is read back only when the
  * mapper is configured to preserve the microseconds.</p>
@@ -72,7 +72,9 @@ final readonly class Period implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode(['from' => $this->from, 'to' => $this->to], JSON_THROW_ON_ERROR);
+        $template = '{"from":%s,"to":%s}';
+
+        return sprintf($template, $this->from->toJson(), $this->to->toJson());
     }
 
     /**

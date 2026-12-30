@@ -152,7 +152,7 @@ final readonly class Duration implements ValueObject, JsonSerializable
      */
     public function toJson(): string
     {
-        return json_encode($this->toSeconds(), JSON_THROW_ON_ERROR);
+        return (string)$this->toSeconds();
     }
 
     /**

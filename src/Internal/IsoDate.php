@@ -22,7 +22,7 @@ final class IsoDate
         $shifted = (CivilSeconds::of(canonical: $canonical) + ($days * self::SECONDS_PER_DAY));
 
         return IsoDate::covers(seconds: $shifted)
-            ? IsoDate::fromSeconds(seconds: (int)$shifted)
+            ? IsoDate::fromSeconds(seconds: $shifted)
             : throw InvalidLocalDate::becauseShiftIsOutOfRange();
     }
 
