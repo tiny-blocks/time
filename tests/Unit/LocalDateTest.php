@@ -343,7 +343,7 @@ final class LocalDateTest extends TestCase
         /** @When adding two years */
         $shifted = $date->plusYears(years: 2);
 
-        /** @Then the year is shifted forward and the month and day are preserved */
+        /** @Then the year is shifted forward, and the month and day are preserved */
         self::assertSame('2028-05-15', $shifted->toIso8601());
     }
 
@@ -390,7 +390,7 @@ final class LocalDateTest extends TestCase
         /** @When subtracting two years */
         $shifted = $date->minusYears(years: 2);
 
-        /** @Then the year is shifted backward and the month and day are preserved */
+        /** @Then the year is shifted backward, and the month and day are preserved */
         self::assertSame('2024-05-15', $shifted->toIso8601());
     }
 

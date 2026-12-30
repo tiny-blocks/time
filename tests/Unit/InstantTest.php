@@ -212,7 +212,7 @@ final class InstantTest extends TestCase
         /** @When adding two years */
         $shifted = $instant->plusYears(years: 2);
 
-        /** @Then the year is shifted forward and the time of day is preserved */
+        /** @Then the year is shifted forward, and the time of day is preserved */
         self::assertSame('2028-05-15T10:00:00+00:00', $shifted->toIso8601());
     }
 
@@ -266,7 +266,7 @@ final class InstantTest extends TestCase
         /** @When subtracting two years */
         $shifted = $instant->minusYears(years: 2);
 
-        /** @Then the year is shifted backward and the time of day is preserved */
+        /** @Then the year is shifted backward, and the time of day is preserved */
         self::assertSame('2024-05-15T10:00:00+00:00', $shifted->toIso8601());
     }
 
@@ -317,7 +317,7 @@ final class InstantTest extends TestCase
         /** @When adding one year to a common year */
         $shifted = $instant->plusYears(years: 1);
 
-        /** @Then the day is clamped to the last day of February and the time is preserved */
+        /** @Then the day is clamped to the last day of February, and the time is preserved */
         self::assertSame('2025-02-28T10:00:00+00:00', $shifted->toIso8601());
     }
 
@@ -368,7 +368,7 @@ final class InstantTest extends TestCase
         /** @When subtracting one year to a common year */
         $shifted = $instant->minusYears(years: 1);
 
-        /** @Then the day is clamped to the last day of February and the time is preserved */
+        /** @Then the day is clamped to the last day of February, and the time is preserved */
         self::assertSame('2023-02-28T10:00:00+00:00', $shifted->toIso8601());
     }
 
@@ -949,7 +949,7 @@ final class InstantTest extends TestCase
         /** @When formatting as ISO 8601 */
         $iso = $instant->toIso8601();
 
-        /** @Then the output should denote that moment and the timestamp should round-trip */
+        /** @Then the output should denote that moment, and the timestamp should round-trip */
         self::assertSame($expectedIso8601, $iso);
         self::assertSame($seconds, $instant->toUnixSeconds());
     }
@@ -1176,7 +1176,7 @@ final class InstantTest extends TestCase
         /** @When subtracting a Duration of millions of years */
         $shifted = $instant->minus(duration: Duration::fromSeconds(seconds: 99999999999999));
 
-        /** @Then the shift is exact and the microseconds are preserved */
+        /** @Then the shift is exact, and the microseconds are preserved */
         self::assertSame(-99999999999999, $shifted->toUnixSeconds());
         self::assertSame('123456', $shifted->toDateTimeImmutable()->format('u'));
     }
