@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\Event;
 use Test\TinyBlocks\Time\Models\Milestones;
@@ -13,6 +14,7 @@ use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Instant;
 use TinyBlocks\Time\Precision;
+use TinyBlocks\Time\Timezone;
 
 final class InstantSerializationTest extends TestCase
 {
@@ -127,5 +129,50 @@ final class InstantSerializationTest extends TestCase
 
         /** @And the list read from it holds the same instants */
         self::assertTrue($milestones->equals(other: $mapper->toObject(type: Milestones::class, source: $written)));
+    }
+
+    #[DataProvider('zonedTextsDataProvider')]
+    public function testToIso8601WhenZoneGivenThenWritesItsWallClockAndOffset(
+        Precision $precision,
+        string $expected
+    ): void {
+        /** @Given an instant in UTC */
+        $instant = Instant::fromString(value: '2026-02-17T01:30:00.123456Z');
+
+        /** @When it is written in a timezone behind UTC */
+        $text = $instant->toIso8601(precision: $precision, zone: Timezone::from(identifier: 'America/Sao_Paulo'));
+
+        /** @Then the text has the local time and its offset */
+        self::assertSame($expected, $text);
+    }
+
+    #[DataProvider('unixMicrosecondsDataProvider')]
+    public function testToUnixMicrosecondsThenCountsFromTheEpoch(string $value, int $expected): void
+    {
+        /** @Given an instant */
+        $instant = Instant::fromString(value: $value);
+
+        /** @When it is converted to microseconds */
+        $microseconds = $instant->toUnixMicroseconds();
+
+        /** @Then they are counted from the Unix epoch */
+        self::assertSame($expected, $microseconds);
+    }
+
+    public static function zonedTextsDataProvider(): array
+    {
+        return [
+            'Seconds'      => ['precision' => Precision::Seconds, 'expected' => '2026-02-16T22:30:00-03:00'],
+            'Milliseconds' => ['precision' => Precision::Milliseconds, 'expected' => '2026-02-16T22:30:00.123-03:00'],
+            'Microseconds' => ['precision' => Precision::Microseconds, 'expected' => '2026-02-16T22:30:00.123456-03:00']
+        ];
+    }
+
+    public static function unixMicrosecondsDataProvider(): array
+    {
+        return [
+            'After the epoch'  => ['value' => '1970-01-01T00:00:02.000003Z', 'expected' => 2_000_003],
+            'Before the epoch' => ['value' => '1969-12-31T23:59:59.250000Z', 'expected' => -750_000]
+        ];
     }
 }

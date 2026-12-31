@@ -9,12 +9,13 @@ use DateTimeInterface;
 use JsonSerializable;
 use TinyBlocks\Mapper\ConfigurableScalar;
 use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
+use TinyBlocks\Time\Internal\HttpDate;
 use TinyBlocks\Time\Internal\IsoMoment;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Time\Internal\TextDecoder;
 use TinyBlocks\Time\Internal\ZonedMoment;
@@ -44,6 +45,8 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
 {
     use JsonBehavior;
     use ValueObjectBehavior;
+
+    private const int MICROSECONDS_PER_SECOND = 1_000_000;
 
     private function __construct(private string $canonical)
     {
@@ -122,6 +125,23 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
     public static function fromUnixSeconds(int $seconds): Instant
     {
         return new Instant(canonical: IsoMoment::fromSeconds(seconds: $seconds));
+    }
+
+    /**
+     * Creates an Instant from an HTTP date, or returns null when the text is not one.
+     *
+     * <p>Reads the three forms of RFC 9110: IMF-fixdate, RFC 850, and asctime. RFC 850 writes the year with two
+     * digits, read as the year with those digits from 49 years before the current one to 50 years after it.</p>
+     *
+     * @param Instant $now The current moment, used only to read a year with two digits.
+     * @param string $value The HTTP date (e.g. Tue, 17 Feb 2026 10:30:00 GMT).
+     * @return Instant|null The created instance, or null when the text is not an HTTP date.
+     */
+    public static function tryFromHttpDate(Instant $now, string $value): ?Instant
+    {
+        $httpDate = HttpDate::tryFrom(value: $value);
+
+        return is_null($httpDate) ? null : Instant::tryFromString(value: $httpDate->toIso8601(now: $now));
     }
 
     /**
@@ -235,10 +255,10 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
     }
 
     /**
-     * Returns the Instant as an ISO 8601 string in UTC at the chosen sub-second precision.
+     * Returns the Instant as an ISO 8601 string at the chosen sub-second precision, in UTC by default.
      *
-     * <p>The output always carries the +00:00 offset and is composed of a date, a time, and an
-     * optional fractional-seconds component determined by the precision argument:</p>
+     * <p>The output carries the offset of the timezone, which is +00:00 in UTC. It is composed of a date, a time,
+     * and an optional fractional-seconds component determined by the precision argument:</p>
      *
      * <ul>
      * <li>Precision::Seconds (default): no fractional component, e.g. 2026-02-17T10:30:00+00:00.</li>
@@ -253,14 +273,19 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
      *
      * @param Precision $precision The sub-second granularity to include in the output.
      *                             Defaults to Precision::Seconds.
-     * @return string The ISO 8601 representation in UTC at the requested precision.
+     * @param Timezone|null $zone The timezone whose wall clock and offset are written. Defaults to UTC.
+     * @return string The ISO 8601 representation at the requested precision.
      */
-    public function toIso8601(Precision $precision = Precision::Seconds): string
+    public function toIso8601(Precision $precision = Precision::Seconds, ?Timezone $zone = null): string
     {
+        $text = is_null($zone)
+            ? $this->canonical
+            : IsoMoment::zoned(zone: $zone->toDateTimeZone(), canonical: $this->canonical);
+
         return match ($precision) {
-            Precision::Seconds      => substr_replace($this->canonical, '', -13, 7),
-            Precision::Microseconds => $this->canonical,
-            Precision::Milliseconds => substr_replace($this->canonical, '', -9, 3)
+            Precision::Seconds      => substr_replace($text, '', -13, 7),
+            Precision::Microseconds => $text,
+            Precision::Milliseconds => substr_replace($text, '', -9, 3)
         };
     }
 
@@ -316,6 +341,18 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
         $moment = ZonedMoment::from(zone: $timezone->toDateTimeZone(), canonical: $this->canonical);
 
         return new Instant(canonical: $moment->movedTo(date: $moment->date()->plusMonths(months: $months)));
+    }
+
+    /**
+     * Returns the Instant as an HTTP date, in the IMF-fixdate form of RFC 9110.
+     *
+     * <p>The fraction of the second is dropped.</p>
+     *
+     * @return string The date in GMT (e.g. Tue, 17 Feb 2026 10:30:00 GMT).
+     */
+    public function toHttpDate(): string
+    {
+        return $this->toDateTimeImmutable()->format(HttpDate::FORMAT);
     }
 
     /**
@@ -426,6 +463,17 @@ final readonly class Instant implements ValueObject, JsonSerializable, Configura
     public function isBeforeOrEqual(Instant $other): bool
     {
         return IsoMoment::compare(left: $this->canonical, right: $other->canonical) <= 0;
+    }
+
+    /**
+     * Returns the number of microseconds since the Unix epoch.
+     *
+     * @return int The microseconds, negative before 1970.
+     */
+    public function toUnixMicroseconds(): int
+    {
+        return (($this->toUnixSeconds() * self::MICROSECONDS_PER_SECOND)
+            + $this->toDateTimeImmutable()->getMicrosecond());
     }
 
     /**

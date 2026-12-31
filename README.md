@@ -19,6 +19,7 @@
         - [toIso8601](#toiso8601)
         - [toUnixSeconds and toDateTimeImmutable](#tounixseconds-and-todatetimeimmutable)
         - [Storing in a database](#storing-in-a-database)
+        - [toHttpDate and tryFromHttpDate](#tohttpdate-and-tryfromhttpdate)
     + [Duration](#duration)
         - [Creating durations](#creating-durations)
         - [plus and minus](#plus-and-minus-1)
@@ -57,9 +58,11 @@
     + [Timezone](#timezone)
         - [from](#from-2)
         - [utc](#utc)
+        - [local](#local)
         - [toDateTimeZone](#todatetimezone)
     + [Timezones](#timezones)
         - [from and fromStrings](#from-and-fromstrings)
+        - [ofCountry](#ofcountry)
         - [contains](#contains-1)
         - [findByIdentifier](#findbyidentifier)
         - [findByIdentifierOrUtc](#findbyidentifierorutc)
@@ -68,11 +71,17 @@
         - [WallClock](#wallclock)
         - [FixedWallClock](#fixedwallclock)
         - [Adapting a PSR-20 clock](#adapting-a-psr-20-clock)
+    + [Reading and writing text](#reading-and-writing-text)
+        - [DateTimeText](#datetimetext)
+        - [CalendarInterval](#calendarinterval)
     + [Measuring](#measuring)
         - [Stopwatch](#stopwatch)
         - [Elapsed](#elapsed)
         - [MonotonicClock](#monotonicclock)
         - [ScriptedMonotonicClock](#scriptedmonotonicclock)
+    + [Waiting](#waiting)
+        - [Sleeper](#sleeper)
+        - [Deadline](#deadline)
     + [Equality](#equality)
         - [equals](#equals)
         - [hashCode](#hashcode)
@@ -301,10 +310,17 @@ $instant->toIso8601(precision: Precision::Microseconds); # 2026-02-17T10:30:00.2
 
 The digits left out are dropped, not rounded.
 
+Pass a `Timezone` to write the wall clock and the offset of a place instead of UTC.
+
+```php
+$instant = Instant::fromString(value: '2026-02-17T10:30:00Z');
+$instant->toIso8601(zone: Timezone::from(identifier: 'America/Sao_Paulo')); # 2026-02-17T07:30:00-03:00
+```
+
 #### toUnixSeconds and toDateTimeImmutable
 
 Convert to a Unix timestamp, without the fraction, and to a native `DateTimeImmutable` in UTC that keeps the
-microseconds.
+microseconds. `toUnixMicroseconds` returns the timestamp in microseconds.
 
 ```php
 $instant = Instant::fromString(value: '2026-02-17T10:30:00.272097Z');
@@ -325,6 +341,21 @@ $instant->toDatabaseText(); # 2026-02-17 10:30:00.272097
 converts timestamps to the timezone of the session, set the session to UTC. **For a column with a timezone, such as
 `TIMESTAMPTZ`, write [`toIso8601`](#toiso8601) with `Precision::Microseconds` instead, because this text has no
 offset.**
+
+#### toHttpDate and tryFromHttpDate
+
+Write and read the date of an HTTP header, such as `Expires` and `Retry-After`.
+
+```php
+$now = Instant::fromString(value: '2026-02-17T10:30:00Z');
+$now->toHttpDate(); # Tue, 17 Feb 2026 10:30:00 GMT
+
+$retryAt = Instant::tryFromHttpDate(now: $now, value: 'Tuesday, 17-Feb-26 10:30:05 GMT');
+$retryAt->toIso8601(); # 2026-02-17T10:30:05+00:00
+```
+
+`tryFromHttpDate` reads the three forms of [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.7) and returns
+`null` for any other text. The current moment decides the century of a year written with two digits.
 
 ### Duration
 
@@ -696,6 +727,15 @@ Creates the UTC timezone.
 Timezone::utc()->value; # UTC
 ```
 
+#### local
+
+Creates the timezone from the default one of PHP, set by `date.timezone` or `date_default_timezone_set`. Use it for text
+that people read next to other local times, such as a log.
+
+```php
+Timezone::local()->value; # UTC, unless PHP has another default
+```
+
 #### toDateTimeZone
 
 Converts to a native `DateTimeZone`.
@@ -723,6 +763,17 @@ Timezones::fromStrings('UTC', 'Asia/Tokyo')->count();                           
 ```
 
 `fromStrings` raises `InvalidTimezone` when an identifier is not valid.
+
+#### ofCountry
+
+Creates the collection from the timezones that PHP lists for an ISO 3166-1 alpha-2 country code, in alphabetical order.
+It is empty for an unknown country.
+
+```php
+Timezones::ofCountry(alpha2: 'PT')->toStrings(); # ['Atlantic/Azores', 'Atlantic/Madeira', 'Europe/Lisbon']
+```
+
+Raises `InvalidCountryCode` when the code does not have two letters.
 
 #### contains
 
@@ -776,6 +827,9 @@ production, and reads the clock of the operating system.
 new SystemWallClock()->now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
 ```
 
+`unixMicroseconds`, only in `SystemWallClock`, reads the same clock as an integer and creates no `Instant`. It is for
+code that reads the time for every value it generates, such as an identifier ordered by time.
+
 #### FixedWallClock
 
 The implementation for tests. It always returns the moment given to `at`.
@@ -812,6 +866,32 @@ final readonly class PsrWallClock implements WallClock
 }
 ```
 
+### Reading and writing text
+
+#### DateTimeText
+
+Reads a date and time that came from outside, such as a filter of a request, when [Instant](#instant) is too strict. The
+time and the offset are optional, and the fraction has up to nine digits. `tryFrom` returns `null` for any other text.
+
+```php
+DateTimeText::tryFrom(value: '2026-02-17')->toDatabaseText();                   # 2026-02-17 00:00:00
+DateTimeText::tryFrom(value: '2026-02-17T10:30:00.5-03:00')->toDatabaseText();  # 2026-02-17 13:30:00.5
+DateTimeText::tryFrom(value: 'yesterday');                                      # null
+```
+
+`toDatabaseText` writes the moment in UTC and keeps the fraction digits as they came.
+
+#### CalendarInterval
+
+Writes a native `DateInterval` as an ISO 8601 duration.
+
+```php
+CalendarInterval::fromDateInterval(interval: new DateInterval('P1M2DT30S'))->toString(); # P1M2DT30S
+```
+
+An interval created from a text about weekdays, such as `next monday`, has no ISO 8601 form, so its own text is
+returned.
+
 ### Measuring
 
 Do not measure how long code takes with two calls to `Instant::now()`, because the system clock can be adjusted between
@@ -837,6 +917,9 @@ Create one with `fromNanoseconds` when you already have the interval.
 Elapsed::fromNanoseconds(nanoseconds: 1562345)->toMilliseconds(); # 1.56
 ```
 
+`fromDuration` and `toDuration` convert from and to a [Duration](#duration), and `toDuration` rounds up to the next
+whole second. `toMicroseconds` drops the remaining nanoseconds.
+
 #### MonotonicClock
 
 The contract that the stopwatch reads, with one method, `nanoseconds`. `SystemMonotonicClock` is the implementation for
@@ -859,6 +942,45 @@ last one. It needs at least one reading.
 $stopwatch = Stopwatch::start(clock: ScriptedMonotonicClock::reading(0, 1_500_000));
 $stopwatch->elapsed()->toMilliseconds(); # 1.5
 ```
+
+### Waiting
+
+#### Sleeper
+
+The contract of a pause, with one method, `sleep`, in microseconds. `SystemSleeper` is the implementation for
+production, and blocks the process.
+
+```php
+SystemSleeper::create()->sleep(microseconds: 250_000);
+```
+
+In a coroutine runtime, or in a test, give `using` the functions that pause:
+
+```php
+$pauses = [];
+$sleeper = SystemSleeper::using(
+    pauseSeconds: function (int $seconds) use (&$pauses): void {
+        $pauses[] = $seconds;
+    },
+    pauseMicroseconds: function (int $microseconds): void {
+    }
+);
+$sleeper->sleep(microseconds: 2_000_000); # $pauses is [2], and nothing waited
+```
+
+#### Deadline
+
+The moment that ends a wait, measured by a [MonotonicClock](#monotonicclock).
+
+```php
+$limit = Elapsed::fromDuration(duration: Duration::fromSeconds(seconds: 30));
+$deadline = Deadline::after(clock: new SystemMonotonicClock(), limit: $limit);
+
+$deadline->hasPassed();               # false
+$deadline->remaining()->toDuration(); # 30 seconds, rounded up
+```
+
+`earliest` returns the one that ends first between two deadlines of the same clock.
 
 ### Equality
 

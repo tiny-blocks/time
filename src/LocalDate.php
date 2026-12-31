@@ -6,6 +6,7 @@ namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
 use JsonSerializable;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
@@ -13,7 +14,6 @@ use TinyBlocks\Time\Internal\CalendarDay;
 use TinyBlocks\Time\Internal\CivilMoment;
 use TinyBlocks\Time\Internal\CivilSeconds;
 use TinyBlocks\Time\Internal\IsoDate;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\OppositeCount;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;

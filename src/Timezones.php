@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use Countable;
+use DateTimeZone;
 use JsonSerializable;
 use TinyBlocks\Collection\Collectible;
 use TinyBlocks\Collection\Collection;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
+use TinyBlocks\Time\Exceptions\InvalidCountryCode;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
@@ -24,6 +26,8 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
 {
     use JsonBehavior;
     use ValueObjectBehavior;
+
+    private const string ALPHA2 = '/^[A-Za-z]{2}$/D';
 
     /** @param Collectible<Timezone> $timezones */
     private function __construct(private Collectible $timezones)
@@ -39,6 +43,22 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
     public static function from(Timezone ...$timezones): Timezones
     {
         return new Timezones(timezones: Collection::createFrom(elements: array_values($timezones)));
+    }
+
+    /**
+     * Creates a Timezones from the timezones that PHP lists for a country.
+     *
+     * @param string $alpha2 The ISO 3166-1 alpha-2 country code (e.g. BR).
+     * @return Timezones The timezones in the alphabetical order of their identifiers, empty for an unknown country.
+     * @throws InvalidCountryCode If the code does not have exactly two letters.
+     */
+    public static function ofCountry(string $alpha2): Timezones
+    {
+        if (preg_match(self::ALPHA2, $alpha2) !== 1) {
+            throw InvalidCountryCode::becauseFormIsInvalid(alpha2: $alpha2);
+        }
+
+        return Timezones::fromStrings(...DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $alpha2));
     }
 
     /**

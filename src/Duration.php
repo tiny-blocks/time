@@ -6,8 +6,8 @@ namespace TinyBlocks\Time;
 
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Time\Exceptions\InvalidSeconds;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\Seconds;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
