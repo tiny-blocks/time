@@ -10,7 +10,6 @@ use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Mapper\ScalarCodec;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 use TinyBlocks\Time\Exceptions\InvalidLocalDate;
-use TinyBlocks\Time\Internal\CalendarDay;
 use TinyBlocks\Time\Internal\CivilMoment;
 use TinyBlocks\Time\Internal\CivilSeconds;
 use TinyBlocks\Time\Internal\IsoDate;
@@ -264,19 +263,7 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
      */
     public function plusYears(int $years): LocalDate
     {
-        $year = $this->year();
-        $lowestShift = (self::MIN_YEAR - $year);
-        $highestShift = (self::MAX_YEAR - $year);
-
-        if ($years < $lowestShift || $years > $highestShift) {
-            throw InvalidLocalDate::becauseShiftIsOutOfRange();
-        }
-
-        $month = $this->month();
-        $targetYear = ($year + $years);
-        $clampedDay = CalendarDay::clamp(year: $targetYear, month: $month, day: $this->dayOfMonth());
-
-        return LocalDate::of(year: $targetYear, month: $month, day: $clampedDay);
+        return new LocalDate(canonical: IsoDate::shiftYears(years: $years, canonical: $this->canonical));
     }
 
     /**
@@ -336,20 +323,7 @@ final readonly class LocalDate implements ValueObject, JsonSerializable
      */
     public function plusMonths(int $months): LocalDate
     {
-        $baseMonths = (($this->year() * 12) + ($this->month() - 1));
-        $lowestShift = ((self::MIN_YEAR * 12) - $baseMonths);
-        $highestShift = ((self::MAX_YEAR * 12) + 11 - $baseMonths);
-
-        if ($months < $lowestShift || $months > $highestShift) {
-            throw InvalidLocalDate::becauseShiftIsOutOfRange();
-        }
-
-        $totalMonths = ($baseMonths + $months);
-        $targetYear = intdiv($totalMonths, 12);
-        $targetMonth = (($totalMonths % 12) + 1);
-        $clampedDay = CalendarDay::clamp(year: $targetYear, month: $targetMonth, day: $this->dayOfMonth());
-
-        return LocalDate::of(year: $targetYear, month: $targetMonth, day: $clampedDay);
+        return new LocalDate(canonical: IsoDate::shiftMonths(months: $months, canonical: $this->canonical));
     }
 
     /**

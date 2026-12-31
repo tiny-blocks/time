@@ -30,10 +30,16 @@ final readonly class HttpDate
         '/^[A-Z][a-z]+day, (?<day>\d\d)-(?<month>[A-Z][a-z]{2})-(?<year>\d\d) (?<time>\d\d:\d\d:\d\d) GMT$/',
         '/^[A-Z][a-z]{2} (?<month>[A-Z][a-z]{2}) (?<day>[ \d]\d) (?<time>\d\d:\d\d:\d\d) (?<year>\d{4})$/'
     ];
+    private const int SHORT_YEAR = 2;
     private const int YEARS_BEHIND = 49;
 
-    private function __construct(private string $day, private string $time, private string $year, private string $month)
-    {
+    private function __construct(
+        private string $day,
+        private string $time,
+        private int $year,
+        private string $month,
+        private bool $hasCentury
+    ) {
     }
 
     public static function tryFrom(string $value): ?HttpDate
@@ -43,8 +49,9 @@ final readonly class HttpDate
                 return new HttpDate(
                     day: $parts['day'],
                     time: $parts['time'],
-                    year: $parts['year'],
-                    month: (self::MONTHS[$parts['month']] ?? '')
+                    year: (int)$parts['year'],
+                    month: (self::MONTHS[$parts['month']] ?? ''),
+                    hasCentury: strlen($parts['year']) !== self::SHORT_YEAR
                 );
             }
         }
@@ -54,21 +61,15 @@ final readonly class HttpDate
 
     public function toIso8601(Instant $now): string
     {
-        $template = '%04d-%s-%02dT%s+00:00';
+        $year = $this->year;
 
-        return sprintf($template, $this->yearNear(now: $now), $this->month, $this->day, $this->time);
-    }
-
-    private function yearNear(Instant $now): int
-    {
-        $year = (int)$this->year;
-
-        if (strlen($this->year) !== 2) {
-            return $year;
+        if (!$this->hasCentury) {
+            $earliest = ($now->toLocalDate(zone: Timezone::utc())->year() - self::YEARS_BEHIND);
+            $year = ($earliest + (((($year - $earliest) % self::CENTURY) + self::CENTURY) % self::CENTURY));
         }
 
-        $earliest = ($now->toLocalDate(zone: Timezone::utc())->year() - self::YEARS_BEHIND);
+        $template = '%04d-%s-%02dT%s+00:00';
 
-        return ($earliest + (((($year - $earliest) % self::CENTURY) + self::CENTURY) % self::CENTURY));
+        return sprintf($template, $year, $this->month, $this->day, $this->time);
     }
 }

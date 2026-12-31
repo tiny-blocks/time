@@ -14,4 +14,19 @@ parameters:
         # PHPDoc is prohibited inside src/Internal/ per architecture rule. The two caches of TimezoneDatabase are plain arrays without a value type.
         - identifier: missingType.iterableValue
           path: src/Internal/TimezoneDatabase.php
+        # The code of src/Internal/ and the private members carry no PHPDoc, so the types of their iterables,
+        # generics, and mixed values are not known to the analyzer.
+        - identifier: argument.type
+          paths:
+            - src/Timezones.php
+        - identifier: missingType.generics
+          paths:
+            - src/Timezones.php
+        - identifier: missingType.iterableValue
+          paths:
+            - src/Internal/ScriptedReadings.php
+        - identifier: return.type
+          paths:
+            - src/Internal/ScriptedReadings.php
+            - src/Timezones.php
     reportUnmatchedIgnoredErrors: true

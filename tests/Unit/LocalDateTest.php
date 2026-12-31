@@ -242,6 +242,18 @@ final class LocalDateTest extends TestCase
         self::assertNotSame($one->hashCode(), $other->hashCode());
     }
 
+    public function testMonthWhenDecemberThenReturnsTwelve(): void
+    {
+        /** @Given a LocalDate in December */
+        $date = LocalDate::of(year: 2026, month: 12, day: 25);
+
+        /** @When reading its month */
+        $month = $date->month();
+
+        /** @Then it has both digits */
+        self::assertSame(12, $month);
+    }
+
     public function testOfWhenYearZeroThenInvalidLocalDate(): void
     {
         /** @Then an exception indicating invalid components should be thrown */

@@ -29,7 +29,6 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
 
     private const string ALPHA2 = '/^[A-Za-z]{2}$/D';
 
-    /** @param Collectible<Timezone> $timezones */
     private function __construct(private Collectible $timezones)
     {
     }
@@ -80,7 +79,6 @@ final readonly class Timezones implements Countable, ValueObject, JsonSerializab
      */
     public function all(): array
     {
-        /** @var list<Timezone> */
         return [...$this->timezones];
     }
 

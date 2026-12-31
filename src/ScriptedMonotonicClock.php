@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Time;
 
-use SplQueue;
+use TinyBlocks\Time\Internal\ScriptedReadings;
 
 /**
  * A {@see MonotonicClock} that returns chosen readings, for the tests of code that measures time.
  */
 final readonly class ScriptedMonotonicClock implements MonotonicClock
 {
-    /** @param SplQueue<int> $readings */
-    private function __construct(private SplQueue $readings)
+    private function __construct(private ScriptedReadings $readings)
     {
     }
 
@@ -28,18 +27,13 @@ final readonly class ScriptedMonotonicClock implements MonotonicClock
      */
     public static function reading(int $first, int ...$following): ScriptedMonotonicClock
     {
-        /** @var SplQueue<int> $readings */
-        $readings = new SplQueue();
-
-        foreach ([$first, ...$following] as $reading) {
-            $readings->enqueue($reading);
-        }
-
-        return new ScriptedMonotonicClock(readings: $readings);
+        return new ScriptedMonotonicClock(
+            readings: new ScriptedReadings(readings: [$first, ...array_values($following)])
+        );
     }
 
     public function nanoseconds(): int
     {
-        return $this->readings->count() > 1 ? $this->readings->dequeue() : $this->readings->bottom();
+        return $this->readings->next();
     }
 }

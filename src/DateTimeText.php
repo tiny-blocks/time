@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use DateTimeImmutable;
+use TinyBlocks\Time\Internal\Decoders\WrittenMoment;
 
 /**
  * Date and time received as text, such as a filter of a request, that keeps the fraction digits it was written with.
@@ -14,11 +15,6 @@ use DateTimeImmutable;
  */
 final readonly class DateTimeText
 {
-    private const string PATTERN = '/^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})'
-        . '(?:[T ](?:[01]\d|2[0-3])(?::[0-5]\d){2}(?<fraction>\.\d{1,9})?'
-        . '(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?)?$/D';
-    private const string LATEST_YEAR = '9999';
-    private const string EARLIEST_YEAR = '0001';
     private const string DATABASE_FORMAT = 'Y-m-d H:i:s';
 
     private function __construct(private DateTimeImmutable $moment, private string $fraction)
@@ -34,20 +30,9 @@ final readonly class DateTimeText
      */
     public static function tryFrom(string $value): ?DateTimeText
     {
-        $isWellFormed = preg_match(self::PATTERN, $value, $parts) === 1
-            && checkdate((int)$parts['month'], (int)$parts['day'], (int)$parts['year']);
+        $written = WrittenMoment::tryFrom(value: $value);
 
-        if (!$isWellFormed) {
-            return null;
-        }
-
-        $utc = Timezone::utc()->toDateTimeZone();
-        $moment = new DateTimeImmutable(datetime: $value, timezone: $utc)->setTimezone($utc);
-        $year = $moment->format('Y');
-
-        return strlen($year) === strlen(self::LATEST_YEAR) && $year >= self::EARLIEST_YEAR
-            ? new DateTimeText(moment: $moment, fraction: ($parts['fraction'] ?? ''))
-            : null;
+        return is_null($written) ? null : new DateTimeText(moment: $written->moment, fraction: $written->fraction);
     }
 
     /**
