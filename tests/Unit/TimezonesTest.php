@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Time\Models\ServiceArea;
 use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Time\Exceptions\InvalidCountryCode;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
 use TinyBlocks\Time\Timezone;
 use TinyBlocks\Time\Timezones;
@@ -340,5 +342,52 @@ final class TimezonesTest extends TestCase
 
         /** @Then toStrings should preserve the original order */
         self::assertSame($identifiers, $timezones->toStrings());
+    }
+
+    #[DataProvider('invalidCountryCodesDataProvider')]
+    public function testOfCountryWhenCodeHasNotTwoLettersThenInvalidCountryCode(string $alpha2): void
+    {
+        /** @Given a value without exactly two letters */
+
+        /** @Then an exception indicating that the code is invalid is thrown */
+        $this->expectException(InvalidCountryCode::class);
+
+        /** @When the timezones of the country are listed */
+        Timezones::ofCountry(alpha2: $alpha2);
+    }
+
+    public function testOfCountryWhenCodeIsOfACountryThenListsItsTimezones(): void
+    {
+        /** @Given the code of a country with one timezone */
+        $alpha2 = 'JP';
+
+        /** @When the timezones of the country are listed */
+        $timezones = Timezones::ofCountry(alpha2: $alpha2);
+
+        /** @Then the list has that timezone */
+        self::assertSame(['Asia/Tokyo'], $timezones->toStrings());
+    }
+
+    public function testOfCountryWhenCodeIsUnknownThenIsEmpty(): void
+    {
+        /** @Given a code that belongs to no country */
+        $alpha2 = 'ZZ';
+
+        /** @When the timezones of the country are listed */
+        $timezones = Timezones::ofCountry(alpha2: $alpha2);
+
+        /** @Then there is none */
+        self::assertSame(0, $timezones->count());
+    }
+
+    public static function invalidCountryCodesDataProvider(): array
+    {
+        return [
+            'Empty'         => ['alpha2' => ''],
+            'Digits'        => ['alpha2' => '12'],
+            'One letter'    => ['alpha2' => 'B'],
+            'Line feed'     => ['alpha2' => "BR\n"],
+            'Three letters' => ['alpha2' => 'BRA']
+        ];
     }
 }

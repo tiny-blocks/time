@@ -30,6 +30,18 @@ final class TimezoneDatabase
         return !isset(TimezoneDatabase::$identifiers[$identifier]);
     }
 
+    public static function local(): string
+    {
+        $default = date_default_timezone_get();
+
+        return TimezoneDatabase::omits(identifier: $default)
+            ? (array_find(
+                DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC),
+                static fn(string $identifier): bool => strcasecmp($identifier, $default) === 0
+            ) ?? $default)
+            : $default;
+    }
+
     public static function zoneOf(string $identifier): DateTimeZone
     {
         $known = (TimezoneDatabase::$zones[$identifier] ?? null);

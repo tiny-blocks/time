@@ -6,6 +6,7 @@ namespace TinyBlocks\Time\Internal;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use TinyBlocks\Time\Exceptions\InvalidInstant;
 
 final class IsoMoment
@@ -38,6 +39,11 @@ final class IsoMoment
             seconds: (IsoMoment::secondsOf(canonical: $canonical) + $seconds),
             canonical: $canonical
         );
+    }
+
+    public static function zoned(DateTimeZone $zone, string $canonical): string
+    {
+        return IsoMoment::restore(canonical: $canonical)->setTimezone($zone)->format(self::CANONICAL_FORMAT);
     }
 
     public static function covers(string $canonical): bool

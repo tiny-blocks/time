@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Time\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use TinyBlocks\Time\Duration;
 use TinyBlocks\Time\Elapsed;
 
 final class ElapsedTest extends TestCase
@@ -85,5 +87,62 @@ final class ElapsedTest extends TestCase
 
         /** @Then the second decimal rounds up */
         self::assertSame(1.24, $milliseconds);
+    }
+
+    public function testToMicrosecondsThenDropsTheRemainingNanoseconds(): void
+    {
+        /** @Given an Elapsed of 1,999 nanoseconds */
+        $elapsed = Elapsed::fromNanoseconds(nanoseconds: 1_999);
+
+        /** @When converting the Elapsed to microseconds */
+        $microseconds = $elapsed->toMicroseconds();
+
+        /** @Then only the whole microsecond is left */
+        self::assertSame(1, $microseconds);
+    }
+
+    #[DataProvider('roundedDataProvider')]
+    public function testToDurationThenRoundsUpToTheNextSecond(int $nanoseconds, int $expected): void
+    {
+        /** @Given an Elapsed */
+        $elapsed = Elapsed::fromNanoseconds(nanoseconds: $nanoseconds);
+
+        /** @When converting the Elapsed to a duration */
+        $duration = $elapsed->toDuration();
+
+        /** @Then the duration is never shorter than the interval */
+        self::assertSame($expected, $duration->toSeconds());
+    }
+
+    #[DataProvider('durationsDataProvider')]
+    public function testFromDurationThenHoldsItsNanoseconds(int $seconds, int $expected): void
+    {
+        /** @Given a duration */
+        $duration = Duration::fromSeconds(seconds: $seconds);
+
+        /** @When creating an Elapsed from it */
+        $elapsed = Elapsed::fromDuration(duration: $duration);
+
+        /** @Then it holds the duration in nanoseconds, up to the longest one that fits */
+        self::assertSame($expected, $elapsed->nanoseconds);
+    }
+
+    public static function roundedDataProvider(): array
+    {
+        return [
+            'Zero'             => ['nanoseconds' => 0, 'expected' => 0],
+            'One nanosecond'   => ['nanoseconds' => 1, 'expected' => 1],
+            'Exact second'     => ['nanoseconds' => 1_000_000_000, 'expected' => 1],
+            'Just over second' => ['nanoseconds' => 1_000_000_001, 'expected' => 2]
+        ];
+    }
+
+    public static function durationsDataProvider(): array
+    {
+        return [
+            'Two seconds'     => ['seconds' => 2, 'expected' => 2_000_000_000],
+            'Longest'         => ['seconds' => 9_223_372_036, 'expected' => 9_223_372_036_000_000_000],
+            'Above the range' => ['seconds' => 9_223_372_037, 'expected' => 9_223_372_036_000_000_000]
+        ];
     }
 }

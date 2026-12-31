@@ -239,6 +239,23 @@ final class TimezoneTest extends TestCase
         self::assertSame($identifier, $timezone->value);
     }
 
+    #[DataProvider('defaultTimezonesDataProvider')]
+    public function testLocalThenIsTheDefaultTimezoneOfPhp(string $default, string $expected): void
+    {
+        /** @Given the default timezone before the test */
+        $previous = date_default_timezone_get();
+
+        /** @And another default timezone */
+        date_default_timezone_set($default);
+
+        /** @When reading the local timezone */
+        $timezone = Timezone::local();
+
+        /** @Then it is the default one, in the case of its identifier */
+        date_default_timezone_set($previous);
+        self::assertSame($expected, $timezone->value);
+    }
+
     public static function validIdentifiersDataProvider(): array
     {
         return [
@@ -278,6 +295,14 @@ final class TimezoneTest extends TestCase
             'EET' => ['identifier' => 'EET', 'expectedName' => 'Europe/Athens', 'expectedSummerOffset' => 10800],
             'MET' => ['identifier' => 'MET', 'expectedName' => 'Europe/Brussels', 'expectedSummerOffset' => 7200],
             'WET' => ['identifier' => 'WET', 'expectedName' => 'Europe/Lisbon', 'expectedSummerOffset' => 3600]
+        ];
+    }
+
+    public static function defaultTimezonesDataProvider(): array
+    {
+        return [
+            'Identifier'    => ['default' => 'Asia/Tokyo', 'expected' => 'Asia/Tokyo'],
+            'In lower case' => ['default' => 'asia/tokyo', 'expected' => 'Asia/Tokyo']
         ];
     }
 }

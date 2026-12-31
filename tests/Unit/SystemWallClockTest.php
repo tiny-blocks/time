@@ -27,4 +27,22 @@ final class SystemWallClockTest extends TestCase
         /** @And it is not after the moment that follows it */
         self::assertTrue($now->isBeforeOrEqual(other: Instant::now()));
     }
+
+    public function testUnixMicrosecondsWhenReadThenReturnsTheCurrentMoment(): void
+    {
+        /** @Given a system wall clock */
+        $clock = new SystemWallClock();
+
+        /** @And the moment before reading it */
+        $before = Instant::now()->toUnixMicroseconds();
+
+        /** @When reading the microseconds of the clock */
+        $microseconds = $clock->unixMicroseconds();
+
+        /** @Then the reading is not before that moment */
+        self::assertGreaterThanOrEqual($before, $microseconds);
+
+        /** @And it is not after the moment that follows it */
+        self::assertLessThanOrEqual(Instant::now()->toUnixMicroseconds(), $microseconds);
+    }
 }

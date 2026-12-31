@@ -7,8 +7,8 @@ namespace TinyBlocks\Time;
 use DateTimeZone;
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Time\Exceptions\InvalidTimezone;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Time\Internal\TimezoneDatabase;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
@@ -56,6 +56,19 @@ final readonly class Timezone implements ValueObject, JsonSerializable
     {
         return (Timezone::tryFrom(identifier: $identifier)
             ?? throw InvalidTimezone::becauseIdentifierIsInvalid(identifier: $identifier));
+    }
+
+    /**
+     * Creates a Timezone from the default timezone of PHP.
+     *
+     * <p>It is the one of <code>date.timezone</code> or <code>date_default_timezone_set()</code>, and UTC when none is
+     * set.</p>
+     *
+     * @return Timezone The created instance.
+     */
+    public static function local(): Timezone
+    {
+        return new Timezone(value: TimezoneDatabase::local());
     }
 
     /**

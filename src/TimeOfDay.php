@@ -6,8 +6,8 @@ namespace TinyBlocks\Time;
 
 use JsonSerializable;
 use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\JsonBehavior;
 use TinyBlocks\Time\Exceptions\InvalidTimeOfDay;
-use TinyBlocks\Time\Internal\JsonBehavior;
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
