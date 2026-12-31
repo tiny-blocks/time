@@ -103,7 +103,8 @@ calls to write it.
 Returns the current moment. In code that you test, prefer a [WallClock](#wallclock).
 
 ```php
-Instant::now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
+Instant::now()->toIso8601();
+# For example, 2026-02-17T10:30:00+00:00
 ```
 
 #### Instant::fromString
@@ -247,13 +248,29 @@ $start->isBefore(other: Instant::fromString(value: '2026-02-17T11:30:00Z')); # t
 
 Tells whether this instant is after the other.
 
+```php
+$deliveredAt = Instant::fromString(value: '2026-02-17T11:30:00Z');
+$deliveredAt->isAfter(other: Instant::fromString(value: '2026-02-17T10:00:00Z')); # true
+$deliveredAt->isAfter(other: $deliveredAt);                                       # false
+```
+
 #### Instant::isBeforeOrEqual
 
 Tells whether this instant is before the other, or the same moment.
 
+```php
+$expiresAt = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$expiresAt->isBeforeOrEqual(other: Instant::fromString(value: '2026-02-17T07:00:00-03:00')); # true
+```
+
 #### Instant::isAfterOrEqual
 
 Tells whether this instant is after the other, or the same moment.
+
+```php
+$opensAt = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$opensAt->isAfterOrEqual(other: $opensAt->plus(duration: Duration::fromSeconds(seconds: 1))); # false
+```
 
 #### Instant::compareTo
 
@@ -509,10 +526,21 @@ Duration::fromMinutes(minutes: 15)->isLessThan(other: Duration::fromHours(hours:
 
 Tells whether this duration is longer than the other.
 
+```php
+Duration::fromMinutes(minutes: 90)->isGreaterThan(other: Duration::fromHours(hours: 1)); # true
+Duration::fromMinutes(minutes: 60)->isGreaterThan(other: Duration::fromHours(hours: 1)); # false
+```
+
 #### Duration::compareTo
 
 Returns a negative number, zero, or a positive number when this duration is shorter than, equal to, or longer than the
 other. Use it to sort.
+
+```php
+$breaks = [Duration::fromHours(hours: 1), Duration::fromMinutes(minutes: 15)];
+usort($breaks, static fn(Duration $left, Duration $right): int => $left->compareTo(other: $right));
+$breaks[0]->toMinutes(); # 15
+```
 
 #### Duration::equals
 
@@ -526,13 +554,25 @@ Duration::fromMinutes(minutes: 60)->equals(other: Duration::fromHours(hours: 1))
 
 Returns the same text for equal durations, as in [Instant::hashCode](#instanthashcode).
 
+```php
+Duration::fromMinutes(minutes: 60)->hashCode() === Duration::fromHours(hours: 1)->hashCode(); # true
+```
+
 #### Duration::toSeconds
 
 Returns the duration in seconds.
 
+```php
+Duration::fromHours(hours: 2)->toSeconds(); # 7200
+```
+
 #### Duration::toMinutes
 
 Returns the whole duration in minutes. An unfinished minute is dropped.
+
+```php
+Duration::fromSeconds(seconds: 179)->toMinutes(); # 2
+```
 
 #### Duration::toHours
 
@@ -621,9 +661,21 @@ $period->duration()->toMinutes(); # 60
 
 Tells whether another period has the same start and the same end.
 
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$booking = Period::startingAt(from: $start, duration: Duration::fromMinutes(minutes: 60));
+$booking->equals(other: Period::startingAt(from: $start, duration: Duration::fromHours(hours: 1))); # true
+```
+
 #### Period::hashCode
 
 Returns the same text for equal periods, as in [Instant::hashCode](#instanthashcode).
+
+```php
+$start = Instant::fromString(value: '2026-02-17T10:00:00Z');
+$booking = Period::startingAt(from: $start, duration: Duration::fromHours(hours: 1));
+$booking->hashCode() === Period::from(from: $start, to: $booking->to)->hashCode(); # true
+```
 
 #### Period::toJson
 
@@ -674,7 +726,8 @@ LocalDate::tryFromString(value: '2026-02-30'); # null
 Returns the current date in a timezone. Two timezones can have different dates at the same moment.
 
 ```php
-LocalDate::today(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toIso8601(); # 2026-05-23, for example
+LocalDate::today(zone: Timezone::from(identifier: 'America/Sao_Paulo'))->toIso8601();
+# For example, 2026-05-23
 ```
 
 #### LocalDate::plusDays
@@ -766,15 +819,27 @@ it is the earlier one.
 
 #### LocalDate::year
 
-Returns the year, such as `2026`.
+Returns the year.
+
+```php
+LocalDate::fromString(value: '2026-02-17')->year(); # 2026
+```
 
 #### LocalDate::month
 
 Returns the month, from 1 to 12.
 
+```php
+LocalDate::fromString(value: '2026-02-17')->month(); # 2
+```
+
 #### LocalDate::dayOfMonth
 
 Returns the day of the month, from 1 to 31.
+
+```php
+LocalDate::fromString(value: '2026-02-28')->plusDays(days: 1)->dayOfMonth(); # 1
+```
 
 #### LocalDate::dayOfWeek
 
@@ -797,18 +862,39 @@ $date->isBefore(other: LocalDate::of(year: 2026, month: 6, day: 10)); # true
 
 Tells whether this date is after the other.
 
+```php
+$dueDate = LocalDate::fromString(value: '2026-02-17');
+LocalDate::fromString(value: '2026-02-18')->isAfter(other: $dueDate); # true
+```
+
 #### LocalDate::isBeforeOrEqual
 
 Tells whether this date is before the other, or the same.
+
+```php
+$dueDate = LocalDate::fromString(value: '2026-02-17');
+$dueDate->isBeforeOrEqual(other: $dueDate); # true
+```
 
 #### LocalDate::isAfterOrEqual
 
 Tells whether this date is after the other, or the same.
 
+```php
+$checkIn = LocalDate::fromString(value: '2026-02-17');
+$checkIn->minusDays(days: 1)->isAfterOrEqual(other: $checkIn); # false
+```
+
 #### LocalDate::compareTo
 
 Returns a negative number, zero, or a positive number when this date is before, the same as, or after the other. Use it
 to sort.
+
+```php
+$holidays = [LocalDate::of(year: 2026, month: 12, day: 25), LocalDate::of(year: 2026, month: 1, day: 1)];
+usort($holidays, static fn(LocalDate $left, LocalDate $right): int => $left->compareTo(other: $right));
+$holidays[0]->toIso8601(); # 2026-01-01
+```
 
 #### LocalDate::equals
 
@@ -823,6 +909,11 @@ $date->equals(other: LocalDate::fromString(value: '2026-02-17')); # true
 
 Returns the same text for equal dates, as in [Instant::hashCode](#instanthashcode).
 
+```php
+$holidays = [LocalDate::fromString(value: '2026-12-25')->hashCode() => 'Christmas'];
+$holidays[LocalDate::of(year: 2026, month: 12, day: 25)->hashCode()]; # Christmas
+```
+
 #### LocalDate::daysUntil
 
 Counts the days to another date. The result is negative when the other date is earlier.
@@ -836,6 +927,10 @@ $date->daysUntil(other: LocalDate::of(year: 2026, month: 5, day: 20)); # -3
 #### LocalDate::toIso8601
 
 Writes the date in the format `YYYY-MM-DD`.
+
+```php
+LocalDate::of(year: 2026, month: 2, day: 7)->toIso8601(); # 2026-02-07
+```
 
 #### LocalDate::toJson
 
@@ -914,26 +1009,55 @@ TimeOfDay::from(hour: 8, minute: 30)->isBefore(other: TimeOfDay::noon()); # true
 
 Tells whether this time is after the other.
 
+```php
+$closesAt = TimeOfDay::fromString(value: '18:00');
+TimeOfDay::fromString(value: '18:01')->isAfter(other: $closesAt); # true
+```
+
 #### TimeOfDay::isBeforeOrEqual
 
 Tells whether this time is before the other, or the same.
 
+```php
+$closesAt = TimeOfDay::fromString(value: '18:00');
+$closesAt->isBeforeOrEqual(other: TimeOfDay::from(hour: 18, minute: 0)); # true
+```
+
 #### TimeOfDay::isAfterOrEqual
 
 Tells whether this time is after the other, or the same.
+
+```php
+$opensAt = TimeOfDay::fromString(value: '09:00');
+TimeOfDay::fromString(value: '08:59')->isAfterOrEqual(other: $opensAt); # false
+```
 
 #### TimeOfDay::compareTo
 
 Returns a negative number, zero, or a positive number when this time is before, the same as, or after the other. Use it
 to sort.
 
+```php
+$departures = [TimeOfDay::fromString(value: '14:45'), TimeOfDay::fromString(value: '06:30')];
+usort($departures, static fn(TimeOfDay $left, TimeOfDay $right): int => $left->compareTo(other: $right));
+$departures[0]->toString(); # 06:30
+```
+
 #### TimeOfDay::equals
 
 Tells whether another value is the same time of day.
 
+```php
+TimeOfDay::noon()->equals(other: TimeOfDay::fromString(value: '12:00')); # true
+```
+
 #### TimeOfDay::hashCode
 
 Returns the same text for equal times, as in [Instant::hashCode](#instanthashcode).
+
+```php
+TimeOfDay::midnight()->hashCode() === TimeOfDay::from(hour: 0, minute: 0)->hashCode(); # true
+```
 
 #### TimeOfDay::durationUntil
 
@@ -950,6 +1074,10 @@ Raises `InvalidTimeOfDay` when the other time is not later. It does not cross mi
 #### TimeOfDay::toString
 
 Writes the time in the format `HH:MM`.
+
+```php
+TimeOfDay::from(hour: 9, minute: 5)->toString(); # 09:05
+```
 
 #### TimeOfDay::toDuration
 
@@ -1061,7 +1189,8 @@ Creates the timezone from the default one of PHP, set by `date.timezone` or `dat
 that people read next to other local times, such as a log.
 
 ```php
-Timezone::local()->value; # UTC, unless PHP has another default
+date_default_timezone_set('America/Bogota');
+Timezone::local()->value; # America/Bogota
 ```
 
 #### Timezone::equals
@@ -1076,9 +1205,17 @@ Timezone::from(identifier: 'Asia/Calcutta')->equals(other: Timezone::from(identi
 
 Returns the same text for equal timezones, as in [Instant::hashCode](#instanthashcode).
 
+```php
+Timezone::utc()->hashCode() === Timezone::from(identifier: 'UTC')->hashCode(); # true
+```
+
 #### Timezone::toString
 
 Returns the identifier.
+
+```php
+Timezone::from(identifier: 'America/Sao_Paulo')->toString(); # America/Sao_Paulo
+```
 
 #### Timezone::toDateTimeZone
 
@@ -1173,13 +1310,28 @@ Timezones::fromStrings('UTC', 'Asia/Tokyo')->all()[1]->value; # Asia/Tokyo
 
 Returns the number of timezones.
 
+```php
+Timezones::ofCountry(alpha2: 'PT')->count(); # 3
+```
+
 #### Timezones::equals
 
 Tells whether another collection has the same timezones in the same order.
 
+```php
+$supported = Timezones::fromStrings('UTC', 'Asia/Tokyo');
+$supported->equals(other: Timezones::fromStrings('UTC', 'Asia/Tokyo')); # true
+$supported->equals(other: Timezones::fromStrings('Asia/Tokyo', 'UTC')); # false
+```
+
 #### Timezones::hashCode
 
 Returns the same text for equal collections, as in [Instant::hashCode](#instanthashcode).
+
+```php
+$supported = Timezones::from(Timezone::utc(), Timezone::from(identifier: 'Asia/Tokyo'));
+$supported->hashCode() === Timezones::fromStrings('UTC', 'Asia/Tokyo')->hashCode(); # true
+```
 
 #### Timezones::toStrings
 
@@ -1232,18 +1384,29 @@ final readonly class PsrWallClock implements WallClock
 
 Returns the current moment, as an [Instant](#instant).
 
+```php
+$clock = FixedWallClock::at(moment: Instant::fromString(value: '2026-02-17T23:30:00Z'));
+$clock->now()->toLocalDate(zone: Timezone::utc())->toIso8601(); # 2026-02-17
+```
+
 ### SystemWallClock
 
 The [WallClock](#wallclock) for production, which reads the clock of the operating system.
 
 ```php
-new SystemWallClock()->now()->toIso8601(); # 2026-02-17T10:30:00+00:00, for example
+new SystemWallClock()->now()->toIso8601();
+# For example, 2026-02-17T10:30:00+00:00
 ```
 
 #### SystemWallClock::unixMicroseconds
 
 Reads the same clock as an integer, in microseconds since 1970, and creates no [Instant](#instant). It is for code that
 reads the time for every value it generates, such as an identifier ordered by time.
+
+```php
+new SystemWallClock()->unixMicroseconds();
+# For example, 1798739295083283
+```
 
 ### FixedWallClock
 
@@ -1289,6 +1452,11 @@ A native `DateInterval` that can be written as an ISO 8601 duration.
 
 Creates it from the native interval.
 
+```php
+$interval = new DateTimeImmutable('2026-01-01')->diff(new DateTimeImmutable('2026-03-01'));
+CalendarInterval::fromDateInterval(interval: $interval)->toString(); # P59D
+```
+
 #### CalendarInterval::toString
 
 Writes the ISO 8601 duration.
@@ -1312,13 +1480,20 @@ Begins the measurement.
 ```php
 $stopwatch = Stopwatch::start(clock: new SystemMonotonicClock());
 usleep(1500);
-$stopwatch->elapsed()->toMilliseconds(); # 1.56, for example
+$stopwatch->elapsed()->toMilliseconds();
+# For example, 1.56
 ```
 
 #### Stopwatch::elapsed
 
 Returns the time since the start, as an [Elapsed](#elapsed). It does not stop the stopwatch, so each call measures from
 the same start.
+
+```php
+$stopwatch = Stopwatch::start(clock: ScriptedMonotonicClock::reading(0, 1_500_000, 4_000_000));
+$stopwatch->elapsed()->toMilliseconds(); # 1.5
+$stopwatch->elapsed()->toMilliseconds(); # 4
+```
 
 ### Elapsed
 
@@ -1345,13 +1520,27 @@ Elapsed::fromDuration(duration: Duration::fromSeconds(seconds: 2))->nanoseconds;
 
 Tells whether another interval has the same number of nanoseconds.
 
+```php
+$elapsed = Elapsed::fromDuration(duration: Duration::fromSeconds(seconds: 2));
+$elapsed->equals(other: Elapsed::fromNanoseconds(nanoseconds: 2_000_000_000)); # true
+```
+
 #### Elapsed::hashCode
 
 Returns the same text for equal intervals, as in [Instant::hashCode](#instanthashcode).
 
+```php
+$elapsed = Elapsed::fromNanoseconds(nanoseconds: 1_500_000);
+$elapsed->hashCode() === Elapsed::fromNanoseconds(nanoseconds: 1_500_001)->hashCode(); # false
+```
+
 #### Elapsed::toMilliseconds
 
 Returns the milliseconds as a `float`, rounded to two decimal places.
+
+```php
+Elapsed::fromNanoseconds(nanoseconds: 1_567_890)->toMilliseconds(); # 1.57
+```
 
 #### Elapsed::toMicroseconds
 
@@ -1391,7 +1580,8 @@ Returns the reading of the clock.
 ```php
 $clock = new SystemMonotonicClock();
 $startedAt = $clock->nanoseconds();
-$clock->nanoseconds() - $startedAt; # 1250, for example
+$clock->nanoseconds() - $startedAt;
+# For example, 1250
 ```
 
 A reading is not a date. Only the difference between two readings of the same clock has a meaning.
@@ -1433,6 +1623,11 @@ The [Sleeper](#sleeper) for production.
 #### SystemSleeper::create
 
 Creates a sleeper that blocks the process.
+
+```php
+$sleeper = SystemSleeper::create();
+$sleeper->sleep(microseconds: 1_500_000);
+```
 
 #### SystemSleeper::using
 

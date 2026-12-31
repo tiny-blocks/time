@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Time;
 
 use Closure;
+use TinyBlocks\Time\Internal\Pause;
 
 /**
  * Sleeper that suspends the process.
@@ -15,9 +16,6 @@ use Closure;
  */
 final readonly class SystemSleeper implements Sleeper
 {
-    private const int LONGEST_PAUSE_SECONDS = 2147483647;
-    private const int MICROSECONDS_PER_SECOND = 1_000_000;
-
     private function __construct(private Closure $pauseSeconds, private Closure $pauseMicroseconds)
     {
     }
@@ -51,12 +49,9 @@ final readonly class SystemSleeper implements Sleeper
 
     public function sleep(int $microseconds): void
     {
-        $seconds = intdiv($microseconds, self::MICROSECONDS_PER_SECOND);
-
-        for (; $seconds > 0; $seconds -= self::LONGEST_PAUSE_SECONDS) {
-            ($this->pauseSeconds)(min($seconds, self::LONGEST_PAUSE_SECONDS));
-        }
-
-        ($this->pauseMicroseconds)($microseconds % self::MICROSECONDS_PER_SECOND);
+        Pause::of(microseconds: $microseconds)->through(
+            pauseSeconds: $this->pauseSeconds,
+            pauseMicroseconds: $this->pauseMicroseconds
+        );
     }
 }
